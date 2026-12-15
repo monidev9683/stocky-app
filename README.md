@@ -2,6 +2,8 @@
 
 Appli pour gérer son stock à la maison, suivre son budget et, bientôt, planifier ses repas avec ce qu'on a.
 
+"Projet imaginé et conçu par Morgane, codé avec l'aide de Claude. Je relis et j'étudie chaque partie du code pour la comprendre."
+
 On dit ou on écrit une phrase, comme « j'ai pris 2 thons et du riz » ou « j'ai racheté 6 œufs, 14 € », et Stocky met à jour le stock, la liste de courses et le budget.
 
 ## Ce que fait l'appli
