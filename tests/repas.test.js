@@ -24,3 +24,27 @@ test('chaque ingrédient est connu et chaque recette est unique', () => {
   assert.equal(new Set(RECETTES.map(r => r.id)).size, RECETTES.length);
 });
 test('repas personnel', () => assert.equal(analyser({ perso: true, nom: 'x', ing: ['thon', 'citron'] }, S([['Thon', 2]])).manquent, 1));
+
+import { PASSE_DEPART, ALIMENTS, equilibre } from '../repas.js';
+const E = { passe: PASSE_DEPART, viande: true };
+test('enfant difficile : ni purée, ni légume refusé, toujours de la viande', () => {
+  const l = proposer(RECETTES.filter(GENRES[''][1]), listeDeDepart(), E);
+  assert.ok(l.length >= 12, String(l.length)); assert.ok(!l.some(a => /purée|Stoemp|parmentier|Omelette|Crêpes$/.test(a.recette.nom)));
+  for (const a of l) { assert.ok(a.viande); for (const x of a.lignes) assert.ok(x.cache || x.cles.every(c => PASSE_DEPART.includes(c) || ['lait', 'farine', 'sucre', 'beurre', 'yaourt'].includes(c) || (c === 'pdt' && x.cles.includes('frites'))), a.recette.nom + ' ' + x.nom); }
+});
+test('le légume prévu devient un légume accepté', () => {
+  const s = S([['Riz', 2], ['Filet de poulet', 1], ['Brocoli', 1], ['Haricots verts', 1]]);
+  assert.equal(analyser(R('Riz au poulet'), s).lignes[2].produit.nom, 'Brocoli');
+  assert.equal(analyser(R('Riz au poulet'), s, E.passe).lignes[2].produit.nom, 'Haricots verts');
+});
+test('trois idées variées', () => {
+  const t = proposer(RECETTES, S([['Pâtes', 2], ['Riz', 2], ['Thon', 2], ['Viande hachée', 1], ['Filet de poulet', 1], ['Sauce tomate', 2], ['Brocoli', 1], ['Haricots', 1], ['Maïs', 1], ['Œufs', 6]])).slice(0, 3);
+  assert.equal(new Set(t.map(a => a.recette.id)).size, 3); assert.ok(new Set(t.map(a => a.lignes.map(l => l.cle).find(c => ['thon', 'hache', 'poulet', 'oeufs'].includes(c)))).size > 1);
+});
+test('compléter un repas sans légume', () => assert.equal(equilibre(analyser(R('Croque-monsieur'), [], E.passe), S([['Compote de pommes', 2]]), E.passe).ajout, 'Compote de pommes'));
+
+import { GENRES } from '../repas.js';
+test('chaque type de repas a des idées, sans dessert au dîner', () => {
+  for (const k of ['', 'vite', 'four', 'leger', 'douceur']) assert.ok(RECETTES.filter(GENRES[k][1]).length >= 5, k);
+  assert.ok(!RECETTES.filter(GENRES[''][1]).some(r => r.nom === 'Crêpes'));
+});

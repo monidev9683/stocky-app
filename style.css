@@ -208,3 +208,9 @@ dialog label.utilise{justify-content:space-between;border-bottom:1px solid var(-
 dialog label.utilise input{width:92px;height:auto;flex:none}.utilise small{display:block;font-weight:400;color:var(--doux)}
 .carre .mini-d{display:none}.carre .idee{padding:9px 4px}
 @media(max-width:359px){.bas button{font-size:.86rem}.jour{width:88px;font-size:.92rem}}
+
+.qui{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--blanc);border:2px solid var(--trait);border-radius:12px;padding:4px;margin-top:10px;max-width:460px}
+.qui button{min-height:44px;border-radius:8px;font-weight:600;padding:4px 8px}.qui button[aria-pressed=true]{background:var(--sapin);color:#fff}
+.carre .qui,.carre .qui button{border-radius:4px}
+fieldset{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px 10px}
+legend{font-weight:700;padding:6px 0}fieldset label.ligne{font-weight:400;min-height:38px}

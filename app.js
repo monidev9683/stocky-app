@@ -2,7 +2,7 @@ import { comprendre, versUnite, pas, norm } from './parser.js';
 import { listePdf } from './pdf.js';
 import { lireTicket, deviner, cleTicket } from './ticket.js';
 import { listeDeDepart } from './base.js';
-import { RECETTES, analyser, proposer } from './repas.js';
+import { RECETTES, GENRES, ALIMENTS, PASSE_DEPART, analyser, proposer, equilibre } from './repas.js';
 
 const CLE = 'stocky-v1';
 const LIEUX = ['Frigo', 'Congélateur', 'Placard', 'Buanderie', 'Salle de bain'];
@@ -31,7 +31,7 @@ const lieuPour = (nom, rayon) => {
 };
 
 const neuf = () => ({
-  version: 1, produits: [], depenses: [], panier: [], magasins: [], magasin: '', rayons: [], rayon: '', memoire: {}, plan: [], recettes: [],
+  version: 1, produits: [], depenses: [], panier: [], magasins: [], magasin: '', rayons: [], rayon: '', memoire: {}, plan: [], recettes: [], enfant: null, pourEnfant: false,
   budget: { revenus: 0, epargne: 0, factures: [], enveloppes: ['Courses alimentaires', 'Hygiène', 'Ménage', 'Essence et transport', 'Enfants', 'Loisirs et sorties', 'Imprévus'].map(nom => ({ nom, prevu: 0 })) }
 });
 
@@ -54,7 +54,8 @@ function valider(d) {
     panier: Array.isArray(d.panier) ? d.panier.map(String) : [],
     magasins: Array.isArray(d.magasins) ? d.magasins.map(String) : [], magasin: String(d.magasin || ''),
     rayons: Array.isArray(d.rayons) ? d.rayons.map(String) : [], rayon: String(d.rayon || ''),
-    plan: (Array.isArray(d.plan) ? d.plan : []).filter(x => x && estJour(x.date)).map(x => ({ id: String(x.id || id()).replace(/[^\w-]/g, ''), date: x.date, r: String(x.r) })),
+    plan: (Array.isArray(d.plan) ? d.plan : []).filter(x => x && estJour(x.date)).map(x => ({ id: String(x.id || id()).replace(/[^\w-]/g, ''), date: x.date, r: String(x.r), e: !!x.e })),
+    enfant: { passe: Array.isArray(d.enfant?.passe) ? d.enfant.passe.map(String) : [...PASSE_DEPART], viande: d.enfant ? !!d.enfant.viande : true }, pourEnfant: !!d.pourEnfant,
     recettes: (Array.isArray(d.recettes) ? d.recettes : []).filter(x => x && x.nom).map(x => ({ id: String(x.id || id()).replace(/[^\w-]/g, ''), nom: String(x.nom), dessin: '🍽️', perso: true, ing: (x.ing || []).map(String).filter(Boolean), etapes: String(x.etapes || '') })),
     memoire: Object.fromEntries(Object.entries(d.memoire || {}).map(([k, v]) => [k, String(v)])),
     budget: {
@@ -265,47 +266,71 @@ function dessiner() {
   document.body.classList.toggle('banque', vue === 'budget');
   $('#vue').innerHTML = { stock: vueStock, courses: vueCourses, repas: vueRepas, budget: vueBudget }[vue]();
   for (const b of document.querySelectorAll('.bas button')) b.dataset.vue === vue ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
-  const actif = $('.lieux [aria-pressed=true]');
+  const actif = $('.lieux [aria-pressed=true]'); // l'onglet choisi reste visible
   if (actif) actif.parentElement.scrollLeft = actif.offsetLeft - (actif.parentElement.clientWidth - actif.offsetWidth) / 2;
   const n = db.produits.filter(manque).length; $('#nb').textContent = n || '';
   humeur();
 }
 
 /* ---------- repas ---------- */
-let montrer = 6;
+let tour = 0; // quel groupe de trois idées on montre
+const acceptes = e => e ? db.enfant.passe : null, enfantOuNon = () => db.pourEnfant ? db.enfant : null;
+let genre = '';
+const idees3 = (g = genre) => proposer(toutes().filter(GENRES[g][1]), db.produits, enfantOuNon());
+// La même toute la journée, parmi les repas faisables.
+function recetteDuJour() {
+  const l = idees3(''), prets = l.filter(a => !a.manquent && !a.inconnus), choix = (prets.length ? prets : l.slice(0, 6)).sort((x, y) => x.recette.id < y.recette.id ? -1 : 1);
+  return choix[enJours(jour()) % choix.length];
+}
+function remplirSemaine() {
+  photo(); const pris = new Set(db.plan.filter(x => joursSemaine().includes(x.date)).map(x => x.r)), l = idees3('').filter(a => !pris.has(a.recette.id)); let n = 0;
+  for (const d of joursSemaine()) if (l.length && !db.plan.some(x => x.date === d && recette(x.r))) { db.plan.push({ id: id(), date: d, r: l.shift().recette.id, e: db.pourEnfant }); n++; }
+  garder(); dessiner(); dire(n ? `${n} repas ajouté${n > 1 ? 's' : ''} à ta semaine. Change ceux qui ne te plaisent pas.` : 'Ta semaine est déjà remplie.', { annulable: n > 0 });
+}
 const toutes = () => [...db.recettes, ...RECETTES], recette = x => toutes().find(r => r.id === x);
 const nomJour = d => { const n = enJours(d) - enJours(jour()); return n === 0 ? 'Aujourd\'hui' : n === 1 ? 'Demain' : new Date(d + 'T12:00:00').toLocaleDateString('fr-BE', { weekday: 'long', day: 'numeric' }); };
-const semaine = () => Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() + i); return jour(d); });
+const joursSemaine = () => Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() + i); return jour(d); });
 const liste = l => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} et ${l.at(-1)}`;
 function etatRepas(a) {
   const m = a.lignes.filter(l => !l.facultatif && l.etat === 'manque').map(l => l.nom), c = a.lignes.filter(l => !l.facultatif && l.etat === 'compter').map(l => l.nom);
   return m.length ? `<span class="alerte">Il manque ${esc(liste(m))}</span>` : c.length ? `À vérifier : ${esc(liste(c))}` : 'Tu as tout ce qu\'il faut';
 }
+function carteRepas(a) { const q = equilibre(a, db.produits, acceptes(db.pourEnfant));
+      return `<button class="idee" data-recette="${a.recette.id}" data-enfant="${db.pourEnfant ? 1 : 0}"><span class="dessin" aria-hidden="true">${a.recette.dessin}</span><span><b>${esc(a.recette.nom)}</b><small>${a.recette.temps ? `${a.recette.temps} min` : 'Mon repas'}${q.contient.length ? `, avec ${esc(liste(q.contient))}` : ''}</small>${q.ajout ? `<small>Pour compléter : ${esc(q.ajout.charAt(0).toLowerCase() + q.ajout.slice(1))}</small>` : ''}<small>${etatRepas(a)}</small></span></button>`; }
 function vueRepas() {
-  const prevus = db.plan.filter(x => recette(x.r)), jours = semaine(), idees = proposer(toutes(), db.produits);
-  const manquants = prevus.filter(x => jours.includes(x.date)).some(x => analyser(recette(x.r), db.produits).manquent);
-  return `<h2 style="margin-top:4px">Ma semaine</h2><ul class="liste semaine">${jours.map(d => { const l = prevus.filter(x => x.date === d);
-    return `<li><b class="jour">${nomJour(d)}</b><div class="nom">${l.map(x => { const t = recette(x.r); return `<div class="prevu"><button class="titre" data-recette="${t.id}" data-plan="${x.id}"><span class="mini-d" aria-hidden="true">${t.dessin}</span>${esc(t.nom)}<small>${etatRepas(analyser(t, db.produits))}</small></button><button class="croix" data-deplanifier="${x.id}" aria-label="Enlever ${esc(t.nom)}">×</button></div>`; }).join('')}<button class="lien" data-choisir="${d}">${l.length ? 'Ajouter' : 'Choisir un repas'}</button></div></li>`; }).join('')}</ul>
-    ${manquants ? '<button class="plein large" style="margin-top:12px" data-act="repasCourses">Mettre ce qui manque dans les courses</button>' : ''}
-    <h2>Avec ce que tu as</h2>${aCompter() || !db.produits.length ? '<p>Compte d\'abord quelques produits dans Stock, et les idées seront triées pour toi.</p>' : ''}
-    <div class="idees">${idees.slice(0, montrer).map(a => `<button class="idee" data-recette="${a.recette.id}"><span class="dessin" aria-hidden="true">${a.recette.dessin}</span><span><b>${esc(a.recette.nom)}</b><small>${a.recette.temps ? `${a.recette.temps} min` : 'Mon repas'}</small><small>${etatRepas(a)}</small></span></button>`).join('')}</div>
-    <div class="rang">${montrer < idees.length ? '<button class="plein" data-act="plusRepas">Voir plus d\'idées</button>' : ''}<button class="lien" data-act="monRepas">Ajouter mon propre repas</button></div>`;
+  const duJour = recetteDuJour();
+  const prevus = db.plan.filter(x => recette(x.r)), jours = joursSemaine(), idees = idees3().filter(x => x.recette !== duJour?.recette);
+  if (tour * 3 >= idees.length) tour = 0;
+  const manquants = prevus.filter(x => jours.includes(x.date)).some(x => analyser(recette(x.r), db.produits, acceptes(x.e)).manquent);
+  const semaine = `<h2>Ma semaine</h2><button class="lien" data-act="remplirSemaine">Remplir ma semaine</button><ul class="liste semaine">${jours.map(d => { const l = prevus.filter(x => x.date === d);
+    return `<li><b class="jour">${nomJour(d)}</b><div class="nom">${l.map(x => { const t = recette(x.r); return `<div class="prevu"><button class="titre" data-recette="${t.id}" data-plan="${x.id}" data-enfant="${x.e ? 1 : 0}"><span class="mini-d" aria-hidden="true">${t.dessin}</span>${esc(t.nom)}<small>${x.e ? 'Pour l\'enfant. ' : ''}${etatRepas(analyser(t, db.produits, acceptes(x.e)))}</small></button><button class="croix" data-deplanifier="${x.id}" aria-label="Enlever ${esc(t.nom)}">×</button></div>`; }).join('')}<button class="lien" data-choisir="${d}">${l.length ? 'Ajouter' : 'Choisir un repas'}</button></div></li>`; }).join('')}</ul>
+    ${manquants ? '<button class="plein large" style="margin-top:12px" data-act="repasCourses">Mettre ce qui manque dans les courses</button>' : ''}`;
+  const haut = `<h2 style="margin-top:4px">On mange quoi ?</h2>
+    <div class="qui" role="group" aria-label="Pour qui ?"><button data-qui="" aria-pressed="${!db.pourEnfant}">Tout le monde</button><button data-qui="1" aria-pressed="${db.pourEnfant}">Enfant difficile</button></div>
+    ${db.pourEnfant ? '<button class="lien" data-act="gouts">Choisir ce qui passe et ce qui ne passe pas</button>' : ''}
+    ${aCompter() || !db.produits.length ? '<p>Compte d\'abord quelques produits dans Stock, et les idées seront triées pour toi.</p>' : ''}
+    ${duJour ? `<h2>Recette du jour</h2><div class="idees">${carteRepas(duJour)}</div>` : ''}
+    <h2>Trois idées</h2><div class="lieux genres">${Object.entries(GENRES).map(([k, [n]]) => `<button data-genre="${k}" aria-pressed="${k === genre}">${n}</button>`).join('')}</div>
+    <div class="idees">${idees.slice(tour * 3, tour * 3 + 3).map(carteRepas).join('') || '<p>Aucune idée ici. Essaie un autre type de repas ou coche plus d\'aliments.</p>'}</div>
+    <div class="rang">${idees.length > 3 ? '<button class="plein" data-act="autresRepas">Trois autres idées</button>' : ''}<button class="lien" data-act="monRepas">Ajouter mon propre repas</button></div>`;
+  return haut + semaine;
 }
-const choixJour = (d = jour()) => `<select name="jour">${semaine().map(x => `<option value="${x}" ${x === d ? 'selected' : ''}>${nomJour(x)}</option>`).join('')}</select>`;
-function planifier(t, d) { photo(); db.plan = db.plan.filter(x => enJours(x.date) > enJours(jour()) - 30); db.plan.push({ id: id(), date: d, r: t.id }); dire(`${t.nom} : prévu ${nomJour(d).toLowerCase()}.`, { annulable: true }); }
-function ficheRepas(t, planId) {
-  const a = analyser(t, db.produits), etats = { ok: 'tu en as', compter: 'à compter', manque: 'il en manque' };
-  ouvrir(`<h2>${esc(t.nom)}</h2><form><ul class="ingredients">${a.lignes.map(l => `<li class="${l.etat}"><b>${esc(l.etat === 'manque' || !l.produit ? nommer(l.nom) : l.produit.nom)}</b><span>${l.etat === 'manque' && l.facultatif ? 'facultatif' : etats[l.etat]}</span></li>`).join('')}</ul>
+const choixJour = (d = jour()) => `<select name="jour">${joursSemaine().map(x => `<option value="${x}" ${x === d ? 'selected' : ''}>${nomJour(x)}</option>`).join('')}</select>`;
+function planifier(t, d, e) { photo(); db.plan = db.plan.filter(x => enJours(x.date) > enJours(jour()) - 30); db.plan.push({ id: id(), date: d, r: t.id, e: !!e }); dire(`${t.nom} : prévu ${nomJour(d).toLowerCase()}.`, { annulable: true }); }
+function ficheRepas(t, planId, e) {
+  const a = analyser(t, db.produits, acceptes(e)), q = equilibre(a, db.produits, acceptes(e)), etats = { ok: 'tu en as', compter: 'à compter', manque: 'il en manque' };
+  ouvrir(`<h2>${esc(t.nom)}</h2><form><ul class="ingredients">${a.lignes.map(l => `<li class="${l.etat}"><b>${esc(l.etat === 'manque' || !l.produit ? nommer(l.nom) : l.produit.nom)}</b><span>${l.etat === 'manque' && l.facultatif ? 'facultatif' : etats[l.etat] + (l.cache ? ', à mixer' : '')}</span></li>`).join('')}</ul>
+    ${q.ajout ? `<p>Pour compléter : ${esc(q.ajout.charAt(0).toLowerCase() + q.ajout.slice(1))}.</p>` : ''}
     ${t.etapes ? `<p>${esc(t.etapes)}</p>` : ''}<label>Prévoir pour${choixJour()}</label>
     <div class="rang"><button class="plein">Planifier</button><button type="button" class="plein" data-cuisine>Je l'ai cuisiné</button></div>
-    <div class="rang" style="margin-top:0">${a.manquent ? '<button type="button" class="lien" data-manque>Ajouter ce qui manque aux courses</button>' : ''}${t.perso ? '<button type="button" class="lien alerte" data-oublier>Supprimer ce repas</button>' : ''}<button type="button" class="lien" data-fermer>Fermer</button></div></form>`, d => planifier(t, d.get('jour')));
-  boite.querySelector('[data-cuisine]').onclick = () => { boite.close(); cuisiner(t, planId); };
+    <div class="rang" style="margin-top:0">${a.manquent ? '<button type="button" class="lien" data-manque>Ajouter ce qui manque aux courses</button>' : ''}${t.perso ? '<button type="button" class="lien alerte" data-oublier>Supprimer ce repas</button>' : ''}<button type="button" class="lien" data-fermer>Fermer</button></div></form>`, d => planifier(t, d.get('jour'), e));
+  boite.querySelector('[data-cuisine]').onclick = () => { boite.close(); cuisiner(t, planId, e); };
   const m = boite.querySelector('[data-manque]'), o = boite.querySelector('[data-oublier]');
-  if (m) m.onclick = () => { boite.close(); versCourses([t]); };
+  if (m) m.onclick = () => { boite.close(); versCourses([[t, e]]); };
   if (o) o.onclick = () => { photo(); db.recettes = db.recettes.filter(x => x.id !== t.id); db.plan = db.plan.filter(x => x.r !== t.id); boite.close(); garder(); dessiner(); dire(`${t.nom} : supprimé.`, { annulable: true }); };
 }
-function cuisiner(t, planId) {
-  const vus = new Set(), l = analyser(t, db.produits).lignes.filter(x => x.etat === 'ok' && !vus.has(x.produit.id) && vus.add(x.produit.id));
+function cuisiner(t, planId, e) {
+  const vus = new Set(), l = analyser(t, db.produits, acceptes(e)).lignes.filter(x => x.etat === 'ok' && !vus.has(x.produit.id) && vus.add(x.produit.id));
   ouvrir(`<h2>Qu'est-ce que tu as utilisé ?</h2><form><p>Corrige les quantités. Mets 0 s'il en reste encore.</p>${l.map((x, i) => `<label class="ligne utilise"><span>${esc(x.produit.nom)}<small>tu as ${esc(avecUnite(x.produit.q, x.produit))}</small></span><input name="u${i}" inputmode="decimal" value="${num(x.q)}"></label>`).join('') || '<p>Aucun produit de ton stock à retirer.</p>'}${pied('Retirer du stock')}</form>`, d => {
     photo(); l.forEach((x, i) => { x.produit.q = net(x.produit.q - Math.max(0, lireNombre(d.get('u' + i)) ?? 0)); });
     if (planId) db.plan = db.plan.filter(x => x.id !== planId);
@@ -314,7 +339,7 @@ function cuisiner(t, planId) {
 }
 function versCourses(repas) {
   photo(); const mis = new Set();
-  for (const t of repas) for (const l of analyser(t, db.produits).lignes) {
+  for (const [t, e] of repas) for (const l of analyser(t, db.produits, acceptes(e)).lignes) {
     if (l.facultatif || l.etat !== 'manque') continue;
     const p = l.produit || db.produits.find(x => norm(x.nom) === norm(l.aAcheter));
     if (p) p.voulu = p.voulu || 1; else nouveauSurListe(l.aAcheter, 1);
@@ -323,8 +348,14 @@ function versCourses(repas) {
   garder(); dessiner(); dire(mis.size ? `Dans tes courses : ${liste([...mis])}.` : 'Il ne manque rien.', { annulable: mis.size > 0 });
 }
 function choisirRepas(d) {
-  const l = proposer(toutes(), db.produits), opt = a => `<option value="${a.recette.id}">${esc(a.recette.nom)}</option>`, g = (t, f) => { const x = l.filter(f); return x.length ? `<optgroup label="${t}">${x.map(opt).join('')}</optgroup>` : ''; };
-  ouvrir(`<h2>${nommer(nomJour(d))}</h2><form><label>Repas<select name="r">${g('Tu as tout', a => !a.manquent && !a.inconnus)}${g('À vérifier', a => !a.manquent && a.inconnus)}${g('Il manque quelque chose', a => a.manquent)}</select></label>${pied('Planifier')}</form>`, f => planifier(recette(f.get('r')), d));
+  const l = idees3(''), opt = a => `<option value="${a.recette.id}">${esc(a.recette.nom)}</option>`, g = (t, f) => { const x = l.filter(f); return x.length ? `<optgroup label="${t}">${x.map(opt).join('')}</optgroup>` : ''; };
+  ouvrir(`<h2>${nommer(nomJour(d))}</h2><form>${db.pourEnfant ? '<p>Repas adaptés à l\'enfant difficile.</p>' : ''}<label>Repas<select name="r">${g('Tu as tout', a => !a.manquent && !a.inconnus)}${g('À vérifier', a => !a.manquent && a.inconnus)}${g('Il manque quelque chose', a => a.manquent)}</select></label>${pied('Planifier')}</form>`, f => { const t = recette(f.get('r')); if (!t) return false; planifier(t, d, db.pourEnfant); });
+}
+function gouts() {
+  ouvrir(`<h2>Qu'est-ce qui passe ?</h2><form><p>Coche ce que l'enfant accepte de manger. Pour une allergie, vérifie toujours les étiquettes toi-même.</p><label class="ligne"><input type="checkbox" name="viande" ${db.enfant.viande ? 'checked' : ''}>Il lui faut de la viande à chaque repas</label>
+    ${ALIMENTS.map(([t, o]) => `<fieldset><legend>${t}</legend>${Object.entries(o).map(([k, n]) => `<label class="ligne"><input type="checkbox" name="ok" value="${k}" ${db.enfant.passe.includes(k) ? 'checked' : ''}>${n}</label>`).join('')}</fieldset>`).join('')}${pied('Enregistrer')}</form>`, d => {
+    photo(); db.enfant = { passe: d.getAll('ok'), viande: d.has('viande') }; tour = 0; dire('C\'est noté. Les idées tiennent compte de ses goûts.', { annulable: true });
+  });
 }
 function monRepas() {
   ouvrir(`<h2>Ajouter mon repas</h2><form><label>Nom du repas<input name="n" required></label><label>Ingrédients, séparés par des virgules<input name="i" required placeholder="riz, thon, maïs"></label><label>Recette ou remarque<textarea name="e" rows="3"></textarea></label>${pied('Ajouter')}</form>`, d => {
@@ -566,7 +597,9 @@ document.addEventListener('click', e => {
   const d = b.dataset;
   if (d.vue || d.act) attente = [];
   if (d.vue) { vue = d.vue; dessiner(); scrollTo(0, 0); }
-  else if (d.recette) { const t = recette(d.recette); if (t) ficheRepas(t, d.plan); }
+  else if (d.recette) { const t = recette(d.recette); if (t) ficheRepas(t, d.plan, d.enfant === '1'); }
+  else if ('genre' in d) { genre = d.genre; tour = 0; const y = scrollY; dessiner(); scrollTo(0, y); }
+  else if ('qui' in d) { db.pourEnfant = !!d.qui; tour = 0; garder(); dessiner(); }
   else if (d.choisir) choisirRepas(d.choisir);
   else if (d.deplanifier) { photo(); db.plan = db.plan.filter(x => x.id !== d.deplanifier); garder(); dessiner(); dire('Repas enlevé.', { annulable: true }); }
   else if (d.ticket) $(d.ticket === 'photo' ? '#photo' : '#image').click();
@@ -598,8 +631,8 @@ document.addEventListener('click', e => {
       const n = document.querySelector(`[data-id="${p.id}"]`); n.classList.add('bouge'); n.querySelector(`[data-act=${focus}]`).focus({ preventScroll: true });
       const k = db.produits.filter(manque).length; $('#nb').textContent = k || '';
     }
-    else ({ ajout: () => fiche(), import: () => $('#fichier').click(), export: exporter, base: prendreBase, pdf: coursesPdf, ticket: choisirTicket, exemple, caisse, depense, paie, reglages, monRepas, plusRepas: () => { montrer += 8; dessiner(); },
-      repasCourses: () => versCourses(db.plan.filter(x => semaine().includes(x.date)).map(x => recette(x.r)).filter(Boolean)) })[d.act]?.();
+    else ({ ajout: () => fiche(), import: () => $('#fichier').click(), export: exporter, base: prendreBase, pdf: coursesPdf, ticket: choisirTicket, exemple, caisse, depense, paie, reglages, monRepas, gouts, remplirSemaine, autresRepas: () => { tour++; dessiner(); },
+      repasCourses: () => versCourses(db.plan.filter(x => joursSemaine().includes(x.date) && recette(x.r)).map(x => [recette(x.r), x.e])) })[d.act]?.();
   }
 });
 document.addEventListener('change', e => {

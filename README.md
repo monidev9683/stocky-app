@@ -11,7 +11,7 @@ On dit ou on écrit une phrase, comme « j'ai pris 2 thons et du riz » ou « j'
 - **Stock** : les produits rangés par endroit (frigo, congélateur, placard, buanderie, salle de bain), avec des boutons − et +
 - **Courses** : un produit s'ajoute à la liste dès qu'il passe sous son minimum, ou à la main, avec un choix par magasin et par catégorie. La liste s'enregistre en PDF
 - **Ticket de caisse** : une photo du ticket range les produits et note la dépense. La lecture se fait dans le navigateur avec [Tesseract.js](https://github.com/naptha/tesseract.js), et Stocky retient les corrections
-- **Repas** : des idées triées selon ce qu'il y a dans le stock, un planning de la semaine, et les ingrédients manquants envoyés dans les courses
+- **Repas** : trois idées à la fois, triées selon ce qu'il y a dans le stock, avec un mode pour les enfants difficiles, un planning de la semaine, et les ingrédients manquants envoyés dans les courses
 - **Budget** : ce qu'il reste en tout et par jour, d'une paie à la suivante, avec des enveloppes
 - **Phrases en français** : analysées dans le navigateur par `parser.js`, sans service payant. En cas de doute, Stocky demande.
 - **Deux styles** : Fun (étagères et dessins) ou Carré (liste compacte), au choix
