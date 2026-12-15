@@ -84,7 +84,10 @@ h2{font:400 1.45rem/1.2 var(--titre);margin:26px 0 0}
 .bas{position:fixed;inset:auto 0 0;background:var(--sapin);display:flex;justify-content:center;gap:6px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));z-index:5}
 .bas button{white-space:nowrap;flex:1;max-width:190px;color:#fff;font-weight:700;border-radius:10px;min-height:50px}
 .bas button[aria-current=page]{background:var(--cuivre);color:#fff}
-.bas span{font-variant-numeric:tabular-nums}
+.bas{gap:4px;padding-left:8px;padding-right:8px}
+.bas button{position:relative;padding:0 4px;min-width:0}
+.bas span{font-variant-numeric:tabular-nums;font-size:.74rem;background:var(--cuivre);border-radius:9px;padding:1px 6px;position:absolute;top:2px;right:2px;line-height:1.35}
+.bas span:empty{display:none}.bas [aria-current] span{background:#0005}
 
 dialog{border:0;border-radius:18px;padding:22px 18px;width:min(460px,calc(100vw - 24px));max-height:88dvh;overflow:auto;color:var(--encre)}
 dialog::backdrop{background:#142b21b8}
@@ -187,3 +190,21 @@ dialog summary{cursor:pointer;min-height:40px;font-weight:600}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 .debut{margin:0 0 16px}.debut h2{margin:0}
+
+/* Repas */
+.semaine li{align-items:flex-start}
+.jour{width:106px;flex:none;padding-top:8px}.jour::first-letter{text-transform:uppercase}
+.prevu{display:flex;align-items:flex-start;gap:6px}
+.titre{flex:1;text-align:left;padding:8px 0;font-weight:600;min-width:0}.titre small{font-weight:400}
+.mini-d{margin-right:8px}
+.semaine .lien{padding:8px 0;text-align:left}
+.idees{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:0 24px;margin-top:8px}
+.idee{display:flex;align-items:center;gap:14px;text-align:left;padding:12px 4px;border-bottom:1px solid var(--trait);min-width:0}
+.idee>span:last-child{min-width:0}.idee b{font-weight:700}.idee small{display:block;color:var(--doux);font-size:.88rem}
+.idee .dessin{flex:none}.alerte,small .alerte{color:var(--rouge)}
+.ingredients{list-style:none;margin:0;padding:0}.ingredients li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--trait)}
+.ingredients b{font-weight:600}.ingredients span{color:var(--doux);flex:none}.ingredients .manque span{color:var(--rouge)}
+dialog label.utilise{justify-content:space-between;border-bottom:1px solid var(--trait);padding-bottom:8px}
+dialog label.utilise input{width:92px;height:auto;flex:none}.utilise small{display:block;font-weight:400;color:var(--doux)}
+.carre .mini-d{display:none}.carre .idee{padding:9px 4px}
+@media(max-width:359px){.bas button{font-size:.86rem}.jour{width:88px;font-size:.92rem}}
