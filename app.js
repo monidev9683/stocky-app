@@ -1,6 +1,7 @@
 import { comprendre, versUnite, pas, norm } from './parser.js';
 import { listePdf } from './pdf.js';
 import { lireTicket, deviner, cleTicket } from './ticket.js';
+import { listeDeDepart } from './base.js';
 
 const CLE = 'stocky-v1';
 const LIEUX = ['Frigo', 'Congélateur', 'Placard', 'Buanderie', 'Salle de bain'];
@@ -30,7 +31,7 @@ const lieuPour = (nom, rayon) => {
 
 const neuf = () => ({
   version: 1, produits: [], depenses: [], panier: [], magasins: [], magasin: '', rayons: [], rayon: '', memoire: {},
-  budget: { revenus: 0, epargne: 0, factures: [], enveloppes: ['Courses alimentaires', 'Hygiène', 'Ménage', 'Essence et transport', 'Mon fils', 'Loisirs et sorties', 'Imprévus'].map(nom => ({ nom, prevu: 0 })) }
+  budget: { revenus: 0, epargne: 0, factures: [], enveloppes: ['Courses alimentaires', 'Hygiène', 'Ménage', 'Essence et transport', 'Enfants', 'Loisirs et sorties', 'Imprévus'].map(nom => ({ nom, prevu: 0 })) }
 });
 
 /* ---------- données ---------- */
@@ -69,7 +70,8 @@ function habiller(s) {
   for (const b of document.querySelectorAll('[data-style]')) b.setAttribute('aria-pressed', b.dataset.style === s);
   try { localStorage.setItem('stocky-style', s); } catch { /* non enregistré */ }
 }
-try { const s = localStorage.getItem(CLE); db = s ? valider(JSON.parse(s)) : neuf(); } catch { db = neuf(); }
+try { const s = localStorage.getItem(CLE); db = valider(s ? JSON.parse(s) : { produits: listeDeDepart() }); } catch { db = valider({ produits: listeDeDepart() }); }
+const aCompter = () => db.produits.length > 0 && db.produits.every(p => p.q == null); // rien n'a encore été compté
 function garder() {
   try { localStorage.setItem(CLE, JSON.stringify(db)); }
   catch { dire('Ton navigateur refuse d\'enregistrer. Quitte la navigation privée, puis réessaie.'); }
@@ -105,6 +107,7 @@ function placer(p) { // un produit ajouté depuis la liste d'un magasin va dans 
 /* ---------- dessins ---------- */
 const DESSINS = [
   [/(ciboulette|persil) hache/, '🌿'], [/(echalote|oignon)s?( \w+)? hache/, '🧅'], [/ail hache/, '🧄'], [/^vinaigre/, '🫙'], [/tomates? cerise/, '🍅'], [/^(fromage|ricotta)/, '🧀'], [/^cake/, '🍰'], [/^crepe/, '🥞'],
+  [/creme (fraiche|liquide|entiere)/, '🥛'], [/papier (aluminium|cuisson)|film alimentaire/, '🍱'], [/goûter|pate a tartiner/, '🍫'],
   [/jus de pomme|bulles/, '🥤'], [/^epices/, '🌶️'], [/lave-vaisselle/, '🫧'], [/maretsu/, '🧀'], [/\bchips\b/, '🥨'],
   [/\bamande|noisette|\bnoix\b|cajou|pistache|fruits? secs?|pignon/, '🌰'], [/cacahuete|arachide/, '🥜'], [/noix de coco|\bcoco\b/, '🥥'], [/raisins? secs?/, '🍇'],
   [/croquettes? (pour )?(chat|chien)|\bchats?\b|\bchiens?\b|litiere/, '🐾'], [/couche|bebe/, '🍼'], [/bougie/, '🕯️'],
@@ -215,11 +218,12 @@ function ecouterPhrase(texte, brut) {
 /* ---------- vues ---------- */
 function vueStock() {
   if (!db.produits.length) return `<div class="vide"><h2 style="margin:0">Tes étagères sont vides</h2>
-    <p>Ajoute un premier produit, importe une sauvegarde, ou essaie l'appli avec un exemple.</p>
-    <div class="rang"><button class="plein" data-act="ajout">Ajouter un produit</button><button class="lien" data-act="import">Importer une sauvegarde</button><button class="lien" data-act="exemple">Voir un exemple</button></div></div>`;
+    <p>Pars d'une liste de produits courants, ajoute les tiens ou importe une sauvegarde.</p>
+    <div class="rang"><button class="plein" data-act="base">Prendre la liste de départ</button><button class="lien" data-act="ajout">Ajouter un produit</button><button class="lien" data-act="import">Importer une sauvegarde</button><button class="lien" data-act="exemple">Voir un exemple</button></div></div>`;
   const f = norm(filtre.trim()), l = db.produits.filter(p => (lieu === 'Tout' || p.lieu === lieu) && (!f || norm(p.nom + ' ' + p.rayon).includes(f)));
   const rayons = new Map(); for (const p of l) rayons.set(p.rayon, [...(rayons.get(p.rayon) || []), p]);
-  return `<div class="lieux">${['Tout', ...LIEUX].map(x => `<button data-lieu="${x}" aria-pressed="${x === lieu}">${x}</button>`).join('')}</div>
+  const debut = aCompter() ? `<div class="vide debut"><h2>Compte ce que tu as</h2><p>Appuie sur + pour chaque produit que tu as chez toi, et sur − si tu n'en as plus : il ira dans tes courses. Touche un produit pour le modifier ou le supprimer.</p><div class="rang"><button class="lien" data-act="import">Importer une sauvegarde</button><button class="lien" data-act="exemple">Voir un exemple rempli</button></div></div>` : '';
+  return debut + `<div class="lieux">${['Tout', ...LIEUX].map(x => `<button data-lieu="${x}" aria-pressed="${x === lieu}">${x}</button>`).join('')}</div>
     <div class="outils"><input id="filtre" type="search" placeholder="Chercher un produit" aria-label="Chercher un produit" value="${esc(filtre)}"><button class="plein" data-act="ajout">Ajouter</button></div>
     <div id="rayons">${[...rayons].map(([r, ps]) => `<section><h2>${esc(r)}</h2><div class="etagere">${ps.map(tuile).join('')}</div></section>`).join('') || '<div class="vide"><p>Aucun produit ne correspond.</p></div>'}</div>
     <div class="rang"><button class="lien" data-act="export">Télécharger ma sauvegarde</button><button class="lien" data-act="import">Importer une sauvegarde</button></div>`;
@@ -475,7 +479,7 @@ $('#fichier').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try {
     const d = valider(JSON.parse(await f.text()));
-    if ((db.produits.length || db.depenses.length) && !confirm('Remplacer tout ce qui est dans Stocky par cette sauvegarde ?')) return;
+    if (((db.produits.length && !aCompter()) || db.depenses.length) && !confirm('Remplacer tout ce qui est dans Stocky par cette sauvegarde ?')) return;
     photo(); db = d; lieu = 'Tout'; filtre = ''; garder(); dessiner(); dire(`${db.produits.length} produits rangés sur les étagères.`, { annulable: true });
   } catch { dire('Ce fichier n\'est pas une sauvegarde Stocky. Choisis un fichier .json téléchargé depuis l\'appli.'); }
 };
@@ -488,6 +492,8 @@ function exemple() {
   budget: { revenus: 2000, epargne: 100, factures: [{ nom: 'Loyer', montant: 800 }, { nom: 'Énergie', montant: 200 }], enveloppes: neuf().budget.enveloppes.map((e, i) => ({ nom: e.nom, prevu: [400, 35, 25, 150, 100, 100, 90][i] })) } });
   garder(); dessiner(); dire('Voici un exemple. Dis-moi « j\'ai pris 2 thons » pour voir.', { annulable: true });
 }
+
+function prendreBase() { photo(); db.produits = valider({ produits: listeDeDepart() }).produits; garder(); dessiner(); dire('Voici des produits courants. Compte ce que tu as.', { annulable: true }); }
 
 /* ---------- gestes ---------- */
 document.addEventListener('click', e => {
@@ -517,13 +523,14 @@ document.addEventListener('click', e => {
     const t = b.closest('.produit'), p = t && db.produits.find(x => x.id === t.dataset.id);
     if (d.act === 'fiche') fiche(p);
     else if (d.act === 'plus' || d.act === 'moins') {
-      if (d.act === 'moins' && p.q == null) return fiche(p);
+      const premier = aCompter();
       photo(); p.q = net((p.q ?? 0) + (d.act === 'plus' ? 1 : -1) * pas(p)); garder();
-      const focus = d.act; t.outerHTML = tuile(p);
+      if (premier) dessiner(); // le mode d'emploi disparaît dès le premier produit compté
+      const focus = d.act; if (!premier) t.outerHTML = tuile(p);
       const n = document.querySelector(`[data-id="${p.id}"]`); n.classList.add('bouge'); n.querySelector(`[data-act=${focus}]`).focus({ preventScroll: true });
       const k = db.produits.filter(manque).length; $('#nb').textContent = k ? `(${k})` : '';
     }
-    else ({ ajout: () => fiche(), import: () => $('#fichier').click(), export: exporter, pdf: coursesPdf, ticket: choisirTicket, exemple, caisse, depense, paie, reglages })[d.act]?.();
+    else ({ ajout: () => fiche(), import: () => $('#fichier').click(), export: exporter, base: prendreBase, pdf: coursesPdf, ticket: choisirTicket, exemple, caisse, depense, paie, reglages })[d.act]?.();
   }
 });
 document.addEventListener('change', e => {
@@ -572,5 +579,5 @@ if (Reco) {
 
 habiller(style);
 dessiner();
-dire(db.produits.length ? 'Dis-moi ce que tu as pris ou acheté.' : 'Salut, moi c\'est Stocky. Je compte ce qu\'il y a dans tes placards.');
+dire(aCompter() || !db.produits.length ? 'Salut, moi c\'est Stocky. Je compte ce qu\'il y a dans tes placards.' : 'Dis-moi ce que tu as pris ou acheté.');
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');

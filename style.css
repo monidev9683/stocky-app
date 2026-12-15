@@ -185,3 +185,5 @@ dialog summary{cursor:pointer;min-height:40px;font-weight:600}
 @media(max-height:480px){.tete{padding-top:8px;padding-bottom:10px}.haut{margin-bottom:6px}.tete-in{grid-template-columns:56px minmax(0,1fr) minmax(0,1.2fr);align-items:center}.bocal{width:56px;grid-row:auto}.dire{grid-column:3}.bulle{min-height:0;padding:8px 12px;max-height:150px;overflow:auto}.bas{padding-top:5px;padding-bottom:calc(5px + env(safe-area-inset-bottom))}.bas button{min-height:40px}body{padding-bottom:64px}.fin{bottom:58px}dialog{max-height:94dvh}.carre .tete-in{flex-direction:row;align-items:center}.carre .dire,.carre .bulle{flex:1}}
 @media(min-width:700px){dialog{width:min(620px,calc(100vw - 48px));padding:26px}.ticket li{grid-template-columns:1fr 1.3fr;align-items:end}.large{width:auto}.carre .etagere{display:grid;grid-template-columns:1fr 1fr;row-gap:0}.carre .produit:nth-child(odd){border-right:1px solid var(--trait)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.debut{margin:0 0 16px}.debut h2{margin:0}

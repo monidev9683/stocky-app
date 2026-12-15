@@ -37,6 +37,7 @@ const ENVELOPPES = [
   ['Ménage', /\b(menage|menager|nettoyage|lessive|buanderie)\b/],
   ['Hygiène', /\b(hygiene|pharmacie|coiffeur|maquillage)\b/],
   ['Mon fils', /\b(fils|ecole|cantine|garderie)\b/],
+  ['Enfants', /\b(enfants?|fils|fille|ecole|cantine|garderie)\b/],
   ['Loisirs et sorties', /\b(resto|restaurant|cinema|sortie|loisirs?|fast food|snack)\b/],
   ['Courses alimentaires', /\b(courses|lidl|aldi|colruyt|delhaize|carrefour|boulangerie|supermarche)\b/]
 ];
