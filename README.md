@@ -9,12 +9,13 @@ On dit ou on écrit une phrase, comme « j'ai pris 2 thons et du riz » ou « j'
 ## Ce que fait l'appli
 
 - **Stock** : les produits rangés par endroit (frigo, congélateur, placard, buanderie, salle de bain), avec des boutons − et +
-- **Courses** : un produit s'ajoute à la liste dès qu'il passe sous son minimum, ou à la main, avec un choix par magasin et par catégorie. La liste s'enregistre en PDF
+- **Dates** : Stocky signale ce qui est à manger vite et propose des repas pour l'utiliser
+- **Courses** : un produit s'ajoute à la liste dès qu'il passe sous son minimum, ou à la main, avec un choix par magasin et par catégorie. La liste s'envoie par message ou s'enregistre en PDF
 - **Ticket de caisse** : une photo du ticket range les produits et note la dépense. La lecture se fait dans le navigateur avec [Tesseract.js](https://github.com/naptha/tesseract.js), et Stocky retient les corrections
 - **Repas** : trois idées à la fois, triées selon ce qu'il y a dans le stock, avec un mode pour les enfants difficiles, un planning de la semaine, et les ingrédients manquants envoyés dans les courses
-- **Budget** : ce qu'il reste en tout et par jour, d'une paie à la suivante, avec des enveloppes
+- **Budget** : ce qu'il reste en tout et par jour, d'une paie à la suivante, avec des enveloppes et une médaille quand le budget a tenu
 - **Phrases en français** : analysées dans le navigateur par `parser.js`, sans service payant. En cas de doute, Stocky demande.
-- **Deux styles** : Fun (étagères et dessins) ou Carré (liste compacte), au choix
+- **Deux interfaces, une seule appli** : Fun (étagères et dessins) ou Carré (liste compacte), selon la personnalité de celui qui l'utilise, avec cinq palettes de couleurs au choix
 - Fonctionne hors ligne et s'installe sur l'écran d'accueil
 
 ## Données

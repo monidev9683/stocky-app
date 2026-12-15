@@ -3,6 +3,7 @@ import { listePdf } from './pdf.js';
 import { lireTicket, deviner, cleTicket } from './ticket.js';
 import { listeDeDepart } from './base.js';
 import { RECETTES, GENRES, ALIMENTS, PASSE_DEPART, analyser, proposer, equilibre } from './repas.js';
+import { COULEURS, joursAvant, direDate, aSurveiller, texteListe, bilan, moisDernier } from './extras.js';
 
 const CLE = 'stocky-v1';
 const LIEUX = ['Frigo', 'Congélateur', 'Placard', 'Buanderie', 'Salle de bain'];
@@ -31,7 +32,7 @@ const lieuPour = (nom, rayon) => {
 };
 
 const neuf = () => ({
-  version: 1, produits: [], depenses: [], panier: [], magasins: [], magasin: '', rayons: [], rayon: '', memoire: {}, plan: [], recettes: [], enfant: null, pourEnfant: false,
+  version: 1, produits: [], depenses: [], panier: [], magasins: [], magasin: '', rayons: [], rayon: '', memoire: {}, plan: [], recettes: [], enfant: null, pourEnfant: false, reussites: [],
   budget: { revenus: 0, epargne: 0, factures: [], enveloppes: ['Courses alimentaires', 'Hygiène', 'Ménage', 'Essence et transport', 'Enfants', 'Loisirs et sorties', 'Imprévus'].map(nom => ({ nom, prevu: 0 })) }
 });
 
@@ -49,13 +50,14 @@ function valider(d) {
     produits: d.produits.filter(p => p && p.nom).map(p => ({
       id: String(p.id || id()).replace(/[^\w-]/g, ''), nom: String(p.nom), q: p.q == null || !Number.isFinite(+p.q) ? null : net(+p.q), min: net(n(p.min)),
       unite: String(p.unite || ''), lieu: LIEUX.includes(p.lieu) ? p.lieu : lieuPour(p.nom, p.rayon), rayon: String(p.rayon || 'Divers'),
-      magasin: String(p.magasin || ''), note: String(p.note || ''), dessin: String(p.dessin || '').slice(0, 16), voulu: p.voulu ? Math.max(1, n(+p.voulu)) : 0 })),
+      magasin: String(p.magasin || ''), note: String(p.note || ''), dessin: String(p.dessin || '').slice(0, 16), perime: estJour(p.perime) ? p.perime : '', voulu: p.voulu ? Math.max(1, n(+p.voulu)) : 0 })),
     depenses: (Array.isArray(d.depenses) ? d.depenses : []).map(x => ({ id: String(x.id || id()).replace(/[^\w-]/g, ''), date: String(x.date), montant: n(x.montant), enveloppe: x.enveloppe === COMMUNE ? 'Hygiène' : String(x.enveloppe), quoi: String(x.quoi || '') })),
     panier: Array.isArray(d.panier) ? d.panier.map(String) : [],
     magasins: Array.isArray(d.magasins) ? d.magasins.map(String) : [], magasin: String(d.magasin || ''),
     rayons: Array.isArray(d.rayons) ? d.rayons.map(String) : [], rayon: String(d.rayon || ''),
     plan: (Array.isArray(d.plan) ? d.plan : []).filter(x => x && estJour(x.date)).map(x => ({ id: String(x.id || id()).replace(/[^\w-]/g, ''), date: x.date, r: String(x.r), e: !!x.e })),
     enfant: { passe: Array.isArray(d.enfant?.passe) ? d.enfant.passe.map(String) : [...PASSE_DEPART], viande: d.enfant ? !!d.enfant.viande : true }, pourEnfant: !!d.pourEnfant,
+    reussites: (Array.isArray(d.reussites) ? d.reussites : []).filter(x => x && estJour(x.debut) && estJour(x.fin)).map(x => ({ debut: x.debut, fin: x.fin, reste: n(x.reste), ok: !!x.ok })),
     recettes: (Array.isArray(d.recettes) ? d.recettes : []).filter(x => x && x.nom).map(x => ({ id: String(x.id || id()).replace(/[^\w-]/g, ''), nom: String(x.nom), dessin: '🍽️', perso: true, ing: (x.ing || []).map(String).filter(Boolean), etapes: String(x.etapes || '') })),
     memoire: Object.fromEntries(Object.entries(d.memoire || {}).map(([k, v]) => [k, String(v)])),
     budget: {
@@ -69,6 +71,13 @@ let db, vue = 'stock', lieu = 'Tout', filtre = '', attente = [];
 const passe = [];
 let style = 'fun';
 try { if (localStorage.getItem('stocky-style') === 'carre') style = 'carre'; } catch { /* le style par défaut suffit */ }
+let couleur = 'epicerie';
+try { const c = localStorage.getItem('stocky-couleur'); if (c in COULEURS) couleur = c; } catch { /* couleur par défaut */ }
+function colorer(c) {
+  couleur = c; c === 'epicerie' ? delete document.body.dataset.couleur : document.body.dataset.couleur = c;
+  $('meta[name=theme-color]').content = COULEURS[c][1];
+  try { localStorage.setItem('stocky-couleur', c); } catch { /* non enregistré */ }
+}
 function habiller(s) {
   style = s; document.body.classList.toggle('carre', s === 'carre');
   for (const b of document.querySelectorAll('[data-style]')) b.setAttribute('aria-pressed', b.dataset.style === s);
@@ -77,6 +86,7 @@ function habiller(s) {
 try { const s = localStorage.getItem(CLE); db = valider(s ? JSON.parse(s) : { produits: listeDeDepart() }); } catch { db = valider({ produits: listeDeDepart() }); }
 const aCompter = () => db.produits.length > 0 && db.produits.every(p => p.q == null); // rien n'a encore été compté
 function garder() {
+  for (const p of db.produits) if (p.q === 0) p.perime = ''; // plus de stock, plus de date
   try { localStorage.setItem(CLE, JSON.stringify(db)); }
   catch { dire('Ton navigateur refuse d\'enregistrer. Quitte la navigation privée, puis réessaie.'); }
 }
@@ -227,13 +237,18 @@ function vueStock() {
   const f = norm(filtre.trim()), l = db.produits.filter(p => (lieu === 'Tout' || p.lieu === lieu) && (!f || norm(p.nom + ' ' + p.rayon).includes(f)));
   const rayons = new Map(); for (const p of l) rayons.set(p.rayon, [...(rayons.get(p.rayon) || []), p]);
   const debut = aCompter() ? `<div class="vide debut"><h2>Compte ce que tu as</h2><p>Appuie sur + pour chaque produit que tu as chez toi, et sur − si tu n'en as plus : il ira dans tes courses. Touche un produit pour le modifier ou le supprimer.</p><div class="rang"><button class="lien" data-act="import">Importer une sauvegarde</button><button class="lien" data-act="exemple">Voir un exemple rempli</button></div></div>` : '';
-  return debut + `<div class="lieux">${['Tout', ...LIEUX].map(x => `<button data-lieu="${x}" aria-pressed="${x === lieu}">${x}</button>`).join('')}</div>
+  return debut + bandeauDates() + `<div class="lieux">${['Tout', ...LIEUX].map(x => `<button data-lieu="${x}" aria-pressed="${x === lieu}">${x}</button>`).join('')}</div>
     <div class="outils"><input id="filtre" type="search" placeholder="Chercher un produit" aria-label="Chercher un produit" value="${esc(filtre)}"><button class="plein" data-act="ajout">Ajouter</button></div>
     <div id="rayons">${[...rayons].map(([r, ps]) => `<section><h2>${esc(r)}</h2><div class="etagere">${ps.map(tuile).join('')}</div></section>`).join('') || '<div class="vide"><p>Aucun produit ne correspond.</p></div>'}</div>
     <div class="rang"><button class="lien" data-act="export">Télécharger ma sauvegarde</button><button class="lien" data-act="import">Importer une sauvegarde</button></div>`;
 }
+const dateCourte = p => { const n = joursAvant(p, jour()); return n == null ? '' : `<small class="${n <= 3 ? 'alerte' : ''}">${direDate(n, p.perime)}</small>`; };
+function bandeauDates() {
+  const { vite, depasses } = aSurveiller(db.produits, jour()), l = x => x.map(({ p, n }) => `<button class="lien" data-perime="${p.id}">${esc(p.nom)}</button> ${direDate(n, p.perime)}`).join(', ');
+  return (vite.length || depasses.length) ? `<div class="vide debut dates">${vite.length ? `<h2>À manger vite</h2><p>${l(vite)}</p><button class="plein" data-vue="repas">Trouver un repas</button>` : ''}${depasses.length ? `<h2>Date dépassée</h2><p>${l(depasses)}. Vérifie-les, puis change la date ou retire-les du stock.</p>` : ''}</div>` : '';
+}
 const tuile = p => `<article class="produit ${manque(p) ? 'manque' : ''}" data-id="${p.id}">
-  <button class="ouvrir" data-act="fiche"><span class="dessin" aria-hidden="true">${dessin(p)}</span><b>${esc(p.nom)}</b>${p.note ? `<small>${esc(p.note)}</small>` : ''}</button>
+  <button class="ouvrir" data-act="fiche"><span class="dessin" aria-hidden="true">${dessin(p)}</span><b>${esc(p.nom)}</b>${p.note ? `<small>${esc(p.note)}</small>` : ''}${dateCourte(p)}</button>
   <div class="compte"><button data-act="moins" aria-label="Retirer ${esc(p.nom)}">−</button><strong>${p.q == null ? '?' : num(p.q)}<span>${esc(p.q == null ? 'à compter' : accorder(p.unite, p.q))}</span></strong><button data-act="plus" aria-label="Ajouter ${esc(p.nom)}">+</button></div></article>`;
 
 function vueCourses() {
@@ -244,7 +259,7 @@ function vueCourses() {
     + `<form class="outils" id="ajout-liste"><input name="x" list="connus" autocomplete="off" aria-label="Ajouter à la liste" placeholder="Ajouter un produit" required><button class="plein">Ajouter</button></form><button class="plein large" data-act="ticket">Ajouter un ticket de caisse</button><datalist id="connus">${db.produits.map(p => `<option value="${esc(p.nom)}">`).join('')}</datalist>`;
   if (!l.length) return ajout + `<h2>${db.magasin || db.rayon ? 'Rien à racheter ici' : 'Rien à racheter'}</h2><p>Un produit arrive ici tout seul quand il passe sous son minimum.</p>`;
   const m = new Map(); for (const p of l) { m.set(p.rayon, [...(m.get(p.rayon) || []), p]); }
-  return ajout + '<button class="lien" data-act="pdf">Enregistrer la liste en PDF</button>' + [...m].map(([k, ps]) => `<h2>${esc(k)}</h2><ul class="liste">${ps.map(p => { const c = db.panier.includes(p.id);
+  return ajout + '<div class="rang" style="margin-top:6px"><button class="lien" data-act="partager">Envoyer la liste</button><button class="lien" data-act="pdf">Enregistrer en PDF</button></div>' + [...m].map(([k, ps]) => `<h2>${esc(k)}</h2><ul class="liste">${ps.map(p => { const c = db.panier.includes(p.id);
     return `<li class="${c ? 'pris' : ''}"><label><input type="checkbox" data-coche="${p.id}" ${c ? 'checked' : ''}><button type="button" class="mini" data-dessiner="${p.id}" aria-label="Changer le dessin de ${esc(p.nom)}">${dessin(p)}</button><span class="nom">${esc(p.nom)}${[db.magasin ? '' : p.magasin, p.note].filter(Boolean).map(x => `<small>${esc(x)}</small>`).join('')}</span><b>${esc(avecUnite(aPrendre(p), p))}</b></label>${p.voulu && !(p.q != null && p.q < p.min) ? `<button class="croix" data-enlever="${p.id}" aria-label="Enlever ${esc(p.nom)} de la liste">×</button>` : ''}</li>`; }).join('')}</ul>`).join('')
     + (coches.length ? `<button class="plein fin" data-act="caisse">Ranger ${coches.length} produit${coches.length > 1 ? 's' : ''}</button>` : '');
 }
@@ -258,6 +273,7 @@ function vueBudget() {
     <ul class="liste resume">${ligne('Revenus', b.revenus)}${ligne('Factures fixes', -c.factures)}${ligne('Mis de côté', -b.epargne)}${ligne('Dépenses notées', -c.depense)}</ul></div>
     ${c.retard ? '<p class="alerte" style="margin-top:14px;font-weight:600">Ta paie devait arriver. Note-la pour repartir à zéro.</p>' : ''}
     <div class="rang"><button class="plein" data-act="depense">Noter une dépense</button><button class="lien" data-act="ticket">Ajouter un ticket</button><button class="lien" data-act="paie">J'ai reçu ma paie</button><button class="lien" data-act="reglages">Régler mon budget</button></div>
+    ${db.reussites.some(x => x.ok) ? `<h2>Mes réussites</h2><ul class="badges">${db.reussites.filter(x => x.ok).slice(-6).reverse().map(x => `<li><span aria-hidden="true">🏅</span><b>${esc(nomPeriode(x))}</b><small>${eur(x.reste)} de reste</small></li>`).join('')}</ul>` : ''}
     <h2>Enveloppes</h2><div class="env">${b.enveloppes.map(e => { const d = somme(c.d.filter(x => x.enveloppe === e.nom).map(x => x.montant)), r = e.prevu - d;
       return `<div><p>${esc(e.nom)}<span>${r < 0 ? `${eur(-r)} de trop` : `reste ${eur(r)} sur ${eur(e.prevu)}`}</span></p><div class="jauge ${r < 0 ? 'moins' : ''}"><i style="width:${e.prevu ? Math.min(100, Math.max(0, r < 0 ? 100 : r / e.prevu * 100)) : 0}%"></i></div></div>`; }).join('')}${autres ? `<div><p>Autres<span>${eur(autres)}</span></p></div>` : ''}</div>
     <h2>${b.periode ? `Dépenses depuis le ${court(b.periode.debut)}` : 'Dépenses du mois'}</h2>${c.d.length ? `<ul class="liste">${[...c.d].sort((x, y) => y.date.localeCompare(x.date)).map(x => `<li><span class="nom">${esc(x.quoi || x.enveloppe)}<small>${x.date.slice(8)}/${x.date.slice(5, 7)}, ${esc(x.enveloppe)}</small></span><b>${signe(-x.montant)}</b><button class="croix" data-suppr="${x.id}" aria-label="Supprimer cette dépense">×</button></li>`).join('')}</ul>` : '<p>Rien pour le moment.</p>'}`;
@@ -276,7 +292,11 @@ function dessiner() {
 let tour = 0; // quel groupe de trois idées on montre
 const acceptes = e => e ? db.enfant.passe : null, enfantOuNon = () => db.pourEnfant ? db.enfant : null;
 let genre = '';
-const idees3 = (g = genre) => proposer(toutes().filter(GENRES[g][1]), db.produits, enfantOuNon());
+const presse = () => new Set(aSurveiller(db.produits, jour()).vite.map(x => x.p.id));
+function idees3(g = genre) { // les repas faisables qui utilisent ce qui périme bientôt passent devant
+  const l = proposer(toutes().filter(GENRES[g][1]), db.produits, enfantOuNon()), s = presse(), utile = a => !a.manquent && a.lignes.some(x => x.etat === 'ok' && s.has(x.produit.id));
+  return s.size ? [...l.filter(utile), ...l.filter(a => !utile(a))] : l;
+}
 // La même toute la journée, parmi les repas faisables.
 function recetteDuJour() {
   const l = idees3(''), prets = l.filter(a => !a.manquent && !a.inconnus), choix = (prets.length ? prets : l.slice(0, 6)).sort((x, y) => x.recette.id < y.recette.id ? -1 : 1);
@@ -295,8 +315,8 @@ function etatRepas(a) {
   const m = a.lignes.filter(l => !l.facultatif && l.etat === 'manque').map(l => l.nom), c = a.lignes.filter(l => !l.facultatif && l.etat === 'compter').map(l => l.nom);
   return m.length ? `<span class="alerte">Il manque ${esc(liste(m))}</span>` : c.length ? `À vérifier : ${esc(liste(c))}` : 'Tu as tout ce qu\'il faut';
 }
-function carteRepas(a) { const q = equilibre(a, db.produits, acceptes(db.pourEnfant));
-      return `<button class="idee" data-recette="${a.recette.id}" data-enfant="${db.pourEnfant ? 1 : 0}"><span class="dessin" aria-hidden="true">${a.recette.dessin}</span><span><b>${esc(a.recette.nom)}</b><small>${a.recette.temps ? `${a.recette.temps} min` : 'Mon repas'}${q.contient.length ? `, avec ${esc(liste(q.contient))}` : ''}</small>${q.ajout ? `<small>Pour compléter : ${esc(q.ajout.charAt(0).toLowerCase() + q.ajout.slice(1))}</small>` : ''}<small>${etatRepas(a)}</small></span></button>`; }
+function carteRepas(a) { const s = presse(), vite = [...new Set(a.lignes.filter(x => x.etat === 'ok' && s.has(x.produit.id)).map(x => x.produit.nom))]; const q = equilibre(a, db.produits, acceptes(db.pourEnfant));
+      return `<button class="idee" data-recette="${a.recette.id}" data-enfant="${db.pourEnfant ? 1 : 0}"><span class="dessin" aria-hidden="true">${a.recette.dessin}</span><span><b>${esc(a.recette.nom)}</b><small>${a.recette.temps ? `${a.recette.temps} min` : 'Mon repas'}${q.contient.length ? `, avec ${esc(liste(q.contient))}` : ''}</small>${q.ajout ? `<small>Pour compléter : ${esc(q.ajout.charAt(0).toLowerCase() + q.ajout.slice(1))}</small>` : ''}<small>${etatRepas(a)}</small>${vite.length ? `<small class="alerte">À manger vite : ${esc(liste(vite))}</small>` : ''}</span></button>`; }
 function vueRepas() {
   const duJour = recetteDuJour();
   const prevus = db.plan.filter(x => recette(x.r)), jours = joursSemaine(), idees = idees3().filter(x => x.recette !== duJour?.recette);
@@ -383,11 +403,12 @@ function fiche(p, choisirDessin = false) {
     <div class="deux"><label>Il en reste<input name="q" inputmode="decimal" value="${n.q == null ? '' : num(n.q)}"></label><label>Minimum<input name="min" inputmode="decimal" value="${num(n.min)}"></label></div>
     <div class="deux"><label>Unité<input name="unite" placeholder="boîtes, kg, g" value="${esc(n.unite)}"></label><label>Endroit<select name="lieu">${options(LIEUX, n.lieu)}</select></label></div>
     <div class="deux"><label>Catégorie<input name="rayon" list="lr" value="${esc(n.rayon)}"></label><label>Magasin<input name="magasin" list="lm" value="${esc(n.magasin)}"></label></div><datalist id="lr">${options(rayons)}</datalist><datalist id="lm">${options([...new Set([...mesMagasins(), ...SUGGESTIONS])])}</datalist>
+    <label>À consommer jusqu'au<input type="date" name="perime" value="${esc(n.perime || '')}"></label>
     <label>Remarque<input name="note" value="${esc(n.note)}"></label>
     <label class="ligne"><input type="checkbox" name="voulu" ${n.voulu ? 'checked' : ''}>Mettre sur la liste de courses</label>
     ${pied(p ? 'Enregistrer' : 'Ajouter', p ? '<button type="button" class="lien alerte" data-effacer>Supprimer</button>' : '')}</form>`, d => {
     photo();
-    const q = lireNombre(d.get('q')), v = { nom: d.get('nom').trim(), q: q == null ? null : net(q), min: net(lireNombre(d.get('min')) ?? 0), unite: d.get('unite').trim(), lieu: d.get('lieu'), rayon: d.get('rayon').trim() || 'Divers', magasin: d.get('magasin').trim(), note: d.get('note').trim(), dessin: d.get('dessin'), voulu: d.has('voulu') ? n.voulu || 1 : 0 };
+    const q = lireNombre(d.get('q')), v = { nom: d.get('nom').trim(), q: q == null ? null : net(q), min: net(lireNombre(d.get('min')) ?? 0), unite: d.get('unite').trim(), lieu: d.get('lieu'), rayon: d.get('rayon').trim() || 'Divers', magasin: d.get('magasin').trim(), note: d.get('note').trim(), dessin: d.get('dessin'), perime: estJour(d.get('perime')) ? d.get('perime') : '', voulu: d.has('voulu') ? n.voulu || 1 : 0 };
     if (!v.nom) return false;
     p ? Object.assign(p, v) : db.produits.push({ id: id(), ...v });
     dire(`${v.nom} : c'est ${p ? 'modifié' : 'ajouté'}.`, { annulable: true });
@@ -403,6 +424,15 @@ function depense() {
     dire(`${eur(m)} en ${d.get('e')}, c'est noté.`, { annulable: true });
   });
 }
+// Juge une période terminée, une seule fois. Renvoie la phrase à dire si le budget a tenu.
+function juger(debut, fin) {
+  if (db.reussites.some(x => x.debut === debut)) return '';
+  const b = db.budget, r = bilan(db.depenses, b.revenus - somme(b.factures.map(f => f.montant)) - b.epargne, debut, fin);
+  if (!r.compte) return '';
+  db.reussites.push({ debut, fin, reste: r.reste, ok: r.reussi });
+  return r.reussi ? `Budget tenu ! Il te restait ${eur(r.reste)}.` : '';
+}
+const nomPeriode = x => x.debut.endsWith('-01') && x.fin.endsWith('-01') ? nommer(new Date(x.debut + 'T12:00:00').toLocaleDateString('fr-BE', { month: 'long', year: 'numeric' })) : `Du ${court(x.debut)} au ${court(x.fin)}`;
 function paie() {
   const b = db.budget, a = new Date(), fin = jour(new Date(a.getFullYear(), a.getMonth() + (a.getDate() > 15 ? 2 : 1), 0));
   ouvrir(`<h2>J'ai reçu ma paie</h2><form><p>Les compteurs repartent à zéro à partir de ce jour.</p><label>Montant reçu, en euros<input name="r" inputmode="decimal" required value="${b.revenus || ''}"></label>
@@ -410,8 +440,9 @@ function paie() {
     const r = lireNombre(d.get('r')), debut = d.get('d'), fin = d.get('f');
     if (!(r > 0)) return false;
     if (fin <= debut) { f.f.setCustomValidity('La prochaine paie doit être après celle-ci.'); f.reportValidity(); f.f.oninput = () => f.f.setCustomValidity(''); return false; }
-    photo(); b.revenus = r; b.periode = { debut, fin };
-    const c = calcul(); dire(`C'est reparti. ${eur(c.reste)} pour ${c.jours} jours, ${c.quand}.`, { annulable: true });
+    photo(); const bravo = b.periode && debut > b.periode.debut ? juger(b.periode.debut, debut) : '';
+    b.revenus = r; b.periode = { debut, fin };
+    const c = calcul(); dire(`${bravo} C'est reparti. ${eur(c.reste)} pour ${c.jours} jours, ${c.quand}.`, { annulable: true });
   });
 }
 function nouveauRayon() {
@@ -554,6 +585,16 @@ function telecharger(contenu, type, nom) {
   a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 const exporter = () => telecharger(JSON.stringify(db, null, 1), 'application/json', `stocky-sauvegarde-${jour()}.json`);
+async function partager() {
+  const m = new Map(); for (const p of aListe().filter(p => !db.panier.includes(p.id))) m.set(p.rayon, [...(m.get(p.rayon) || []), `${p.nom} : ${avecUnite(aPrendre(p), p)}`]);
+  if (!m.size) return dire('Tout est déjà coché, il n\'y a rien à envoyer.');
+  const text = texteListe(`Liste de courses${db.magasin ? ' ' + db.magasin : ''}`, [...m]);
+  if (navigator.share && matchMedia('(pointer:coarse)').matches) {
+    try { await navigator.share({ title: 'Liste de courses', text }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(text); dire('La liste est copiée. Colle-la dans un message.'); }
+  catch { ouvrir(`<h2>Ta liste</h2><form><p>Copie ce texte et colle-le dans un message.</p><textarea rows="10" readonly aria-label="Liste de courses">${esc(text)}</textarea><button type="button" class="plein" data-fermer>Terminé</button></form>`, () => {}); boite.querySelector('textarea').select(); }
+}
 function coursesPdf() {
   const l = aListe(), m = new Map(), compte = new Map();
   for (const p of l) { m.set(p.rayon, [...(m.get(p.rayon) || []), p]); if (p.magasin) compte.set(p.magasin, (compte.get(p.magasin) || 0) + 1); }
@@ -603,12 +644,15 @@ document.addEventListener('click', e => {
   else if (d.choisir) choisirRepas(d.choisir);
   else if (d.deplanifier) { photo(); db.plan = db.plan.filter(x => x.id !== d.deplanifier); garder(); dessiner(); dire('Repas enlevé.', { annulable: true }); }
   else if (d.ticket) $(d.ticket === 'photo' ? '#photo' : '#image').click();
+  else if (d.perime) fiche(db.produits.find(x => x.id === d.perime));
   else if (d.dessiner) { e.preventDefault(); fiche(db.produits.find(x => x.id === d.dessiner), true); }
   else if ('emoji' in d) {
     const f = boite.querySelector('form'); f.dessin.value = d.emoji;
     $('#apercu').textContent = d.emoji || dessinAuto({ nom: f.nom.value, rayon: f.rayon.value });
     boite.querySelector('.palette').open = false; boite.querySelector('.palette summary').focus();
   }
+  else if ('couleurs' in d) ouvrir(`<h2>Choisis tes couleurs</h2><form><div class="couleurs">${Object.entries(COULEURS).map(([k, [n, x, y]]) => `<button type="button" data-couleur-choix="${k}" aria-pressed="${k === couleur}"><i style="background:linear-gradient(90deg,${x} 62%,${y} 62%)"></i>${n}</button>`).join('')}</div><button type="button" class="plein" data-fermer>Terminé</button></form>`, () => {});
+  else if (d.couleurChoix) { colorer(d.couleurChoix); for (const x of boite.querySelectorAll('[data-couleur-choix]')) x.setAttribute('aria-pressed', x === b); }
   else if (d.style) habiller(d.style);
   else if (d.lieu) { lieu = d.lieu; dessiner(); }
   else if ('annuler' in d) annuler();
@@ -631,7 +675,7 @@ document.addEventListener('click', e => {
       const n = document.querySelector(`[data-id="${p.id}"]`); n.classList.add('bouge'); n.querySelector(`[data-act=${focus}]`).focus({ preventScroll: true });
       const k = db.produits.filter(manque).length; $('#nb').textContent = k || '';
     }
-    else ({ ajout: () => fiche(), import: () => $('#fichier').click(), export: exporter, base: prendreBase, pdf: coursesPdf, ticket: choisirTicket, exemple, caisse, depense, paie, reglages, monRepas, gouts, remplirSemaine, autresRepas: () => { tour++; dessiner(); },
+    else ({ ajout: () => fiche(), import: () => $('#fichier').click(), export: exporter, base: prendreBase, pdf: coursesPdf, partager, ticket: choisirTicket, exemple, caisse, depense, paie, reglages, monRepas, gouts, remplirSemaine, autresRepas: () => { tour++; dessiner(); },
       repasCourses: () => versCourses(db.plan.filter(x => joursSemaine().includes(x.date) && recette(x.r)).map(x => [recette(x.r), x.e])) })[d.act]?.();
   }
 });
@@ -680,6 +724,9 @@ if (Reco) {
 }
 
 habiller(style);
+colorer(couleur);
 dessiner();
-dire(aCompter() || !db.produits.length ? 'Salut, moi c\'est Stocky. Je compte ce qu\'il y a dans tes placards.' : 'Dis-moi ce que tu as pris ou acheté.');
+const mois = moisDernier(jour()), bravo = db.budget.revenus && !db.budget.periode ? juger(mois.debut, mois.fin) : '';
+if (bravo) { garder(); dessiner(); }
+dire(bravo ? `${nomPeriode(mois)} : ${bravo}` : aCompter() || !db.produits.length ? 'Salut, moi c\'est Stocky. Je compte ce qu\'il y a dans tes placards.' : 'Dis-moi ce que tu as pris ou acheté.');
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
