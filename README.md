@@ -15,7 +15,7 @@ On dit ou on écrit une phrase, comme « j'ai pris 2 thons et du riz » ou « j'
 - **Repas** : trois idées à la fois, triées selon ce qu'il y a dans le stock, avec un mode pour les enfants difficiles, un planning de la semaine, et les ingrédients manquants envoyés dans les courses
 - **Budget** : ce qu'il reste en tout et par jour, d'une paie à la suivante, avec des enveloppes et une médaille quand le budget a tenu
 - **Phrases en français** : analysées dans le navigateur par `parser.js`, sans service payant. En cas de doute, Stocky demande.
-- **Deux interfaces, une seule appli** : Fun (étagères et dessins) ou Carré (liste compacte), selon la personnalité de celui qui l'utilise, avec cinq palettes de couleurs au choix
+- **Deux interfaces, une seule appli** : Fun (étagères et dessins) ou Carré (liste compacte et icônes au trait), selon la personnalité de celui qui l'utilise, avec cinq palettes de couleurs au choix
 - Fonctionne hors ligne et s'installe sur l'écran d'accueil
 
 ## Données

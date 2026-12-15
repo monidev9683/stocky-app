@@ -1,5 +1,5 @@
 // Réseau d'abord, copie locale si on est hors ligne.
-const CACHE = 'stocky-19', FICHIERS = ['./', 'index.html', 'style.css', 'app.js', 'parser.js', 'pdf.js', 'ticket.js', 'base.js', 'repas.js', 'extras.js', 'icon.svg', 'manifest.webmanifest'];
+const CACHE = 'stocky-20', FICHIERS = ['./', 'index.html', 'style.css', 'app.js', 'parser.js', 'pdf.js', 'ticket.js', 'base.js', 'repas.js', 'extras.js', 'icones.js', 'icon.svg', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('stocky-') && x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
