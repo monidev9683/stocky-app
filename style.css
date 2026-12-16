@@ -306,3 +306,7 @@ body.carre{--titre:Arial,"Helvetica Neue",Helvetica,"Liberation Sans",sans-serif
 .carre .carte .ondes{top:calc(26% + 5px);left:84px;width:28px;height:28px;fill:none;stroke:var(--metal);stroke-width:2}
 .carre .carte p{font-size:.95rem;text-shadow:0 1px 1px #0009}.carre .carte .reste{font-size:clamp(2.5rem,12vw,3.4rem);line-height:1.05;margin:0 0 2px;font-variant-numeric:tabular-nums;text-shadow:0 1px 0 #ffffff30,0 2px 3px #000a}
 .carre .compte-haut{align-items:start}
+
+/* Factures fixes et calcul en direct */
+.compte-vif{position:sticky;bottom:0;z-index:2;display:flex;flex-wrap:wrap;gap:2px 16px;justify-content:space-between;background:var(--sapin);color:#fff;border-radius:12px;padding:12px 14px;margin:8px 0}.compte-vif .total{flex-basis:100%;font-size:1.2rem;display:flex;justify-content:space-between}.compte-vif.moins{background:#a3241b}
+.total-f{font-weight:700;background:color-mix(in srgb,var(--sapin) 8%,#fff)}.puces{gap:0 14px}

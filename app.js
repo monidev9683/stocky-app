@@ -309,7 +309,7 @@ function lireCourbe(e) { // on glisse le doigt ou la souris : la phrase du haut 
 for (const t of ['pointerdown', 'pointermove']) document.addEventListener(t, e => { if (e.target.closest?.('#courbe')) lireCourbe(e); });
 function vueBudget() {
   const b = db.budget, c = calcul();
-  if (!b.revenus) return `<div class="vide"><h2 style="margin:0">Combien tu peux dépenser ?</h2><p>Indique tes revenus et tes factures. Stocky calcule ce qu'il te reste.</p><div class="rang"><button class="plein" data-act="reglages">Régler mon budget</button></div></div>`;
+  if (!b.revenus) return `<div class="vide"><h2 style="margin:0">Combien tu peux dépenser ?</h2><p>Écris ton salaire et tes factures fixes. Stocky calcule ce qu'il te reste.</p><div class="rang"><button class="plein" data-act="factures">Écrire mon salaire et mes factures</button><button class="lien" data-act="reglages">Tout régler</button></div></div>`;
   const noms_ = noms(), autres = somme(c.d.filter(x => !noms_.includes(x.enveloppe)).map(x => x.montant));
   const ligne = (t, n) => `<li><span class="nom">${t}</span><b class="${n > 0 ? 'entree' : ''}">${signe(n)}</b></li>`;
   return `<div class="compte-haut"><section class="carte ${c.reste < 0 ? 'moins' : ''}"><i class="puce" aria-hidden="true"></i><svg class="ondes" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8q4 4 0 8M10 6q6 6 0 12M14 4q8 8 0 16"/></svg><span class="marque" aria-hidden="true">STOCKY</span><p>Il te reste ${c.quand}</p><p class="reste">${eur(Math.round(c.reste))}</p>
@@ -318,6 +318,7 @@ function vueBudget() {
     ${c.retard ? '<p class="alerte" style="margin-top:14px;font-weight:600">Ta paie devait arriver. Note-la pour repartir à zéro.</p>' : ''}
     <div class="rang"><button class="plein" data-act="depense">Noter une dépense</button><button class="lien" data-act="ticket">Ajouter un ticket</button><button class="lien" data-act="paie">J'ai reçu ma paie</button><button class="lien" data-act="reglages">Régler mon budget</button></div>
     ${db.reussites.some(x => x.ok) ? `<h2>Mes réussites</h2><ul class="badges">${db.reussites.filter(x => x.ok).slice(-6).reverse().map(x => `<li><span aria-hidden="true">${image('🏅')}</span><b>${esc(nomPeriode(x))}</b><small>${eur(x.reste)} de reste</small></li>`).join('')}</ul>` : ''}
+    <h2>Mes factures fixes</h2><ul class="liste">${b.factures.map(f => `<li><span class="nom">${esc(f.nom)}</span><b>${signe(-f.montant)}</b></li>`).join('') || '<li><span class="nom">Aucune facture pour le moment</span></li>'}${b.factures.length ? `<li class="total-f"><span class="nom">Reste du salaire après les factures</span><b>${eur(b.revenus - c.factures)}</b></li>` : ''}</ul><div class="rang"><button class="plein" data-act="factures">${b.factures.length ? 'Modifier mes factures' : 'Ajouter mes factures'}</button></div>
     ${graphique(c)}
     <h2>Enveloppes</h2><div class="env">${b.enveloppes.map(e => { const d = somme(c.d.filter(x => x.enveloppe === e.nom).map(x => x.montant)), r = e.prevu - d;
       return `<div><p>${esc(e.nom)}<span>${r < 0 ? `${eur(-r)} de trop` : `reste ${eur(r)} sur ${eur(e.prevu)}`}</span></p><div class="jauge ${r < 0 ? 'moins' : ''}"><i style="width:${e.prevu ? Math.min(100, Math.max(0, r < 0 ? 100 : r / e.prevu * 100)) : 0}%"></i></div></div>`; }).join('')}${autres ? `<div><p>Autres<span>${eur(autres)}</span></p></div>` : ''}</div>
@@ -477,7 +478,7 @@ function fiche(p, choisirDessin = false) {
   if (e) e.onclick = () => { photo(); db.produits = db.produits.filter(x => x !== p); boite.close(); garder(); dessiner(); dire(`${p.nom} : supprimé.`, { annulable: true }); };
 }
 function depense() {
-  ouvrir(`<h2>Noter une dépense</h2><form><label>Montant en euros<input name="m" inputmode="decimal" required></label><label>Enveloppe<select name="e">${options(noms())}</select></label>
+  ouvrir(`<h2>Noter une dépense</h2><form><label>Montant en euros<input name="m" inputmode="decimal" placeholder="0" required></label><label>Enveloppe<select name="e">${options(noms())}</select></label>
     <label>C'était quoi<input name="q"></label><label>Date<input type="date" name="d" required value="${jour()}"></label>${pied('Noter')}</form>`, d => {
     const m = lireNombre(d.get('m')); if (!(m > 0)) return false;
     photo(); db.depenses.push({ id: id(), date: d.get('d'), montant: m, enveloppe: d.get('e'), quoi: d.get('q').trim() });
@@ -495,7 +496,7 @@ function juger(debut, fin) {
 const nomPeriode = x => x.debut.endsWith('-01') && x.fin.endsWith('-01') ? nommer(new Date(x.debut + 'T12:00:00').toLocaleDateString('fr-BE', { month: 'long', year: 'numeric' })) : `Du ${court(x.debut)} au ${court(x.fin)}`;
 function paie() {
   const b = db.budget, a = new Date(), fin = jour(new Date(a.getFullYear(), a.getMonth() + (a.getDate() > 15 ? 2 : 1), 0));
-  ouvrir(`<h2>J'ai reçu ma paie</h2><form><p>Les compteurs repartent à zéro à partir de ce jour.</p><label>Montant reçu, en euros<input name="r" inputmode="decimal" required value="${b.revenus || ''}"></label>
+  ouvrir(`<h2>J'ai reçu ma paie</h2><form><p>Les compteurs repartent à zéro à partir de ce jour.</p><label>Montant reçu, en euros<input name="r" inputmode="decimal" placeholder="0" required value="${montant(b.revenus)}"></label>
     <label>Reçue le<input type="date" name="d" required max="${jour()}" value="${jour()}"></label><label>Prochaine paie vers le<input type="date" name="f" required value="${fin}"></label>${pied('Repartir à zéro')}</form>`, (d, f) => {
     const r = lireNombre(d.get('r')), debut = d.get('d'), fin = d.get('f');
     if (!(r > 0)) return false;
@@ -586,7 +587,7 @@ function verifierTicket(texte) {
       return `<li class="${g.certain ? '' : 'doute'}"><label>Sur le ticket, ${eur(l.prix)}<input name="nom${i}" value="${esc(l.nom)}"></label>
         <div><label>Va dans<select name="p${i}" data-ligne="${i}"><option value="+" ${!g.produit && !g.ignorer ? 'selected' : ''}>Nouveau produit</option><option value="-" ${g.ignorer ? 'selected' : ''}>Ne pas ranger</option><optgroup label="Mon stock">${g.produit ? liste.replace(`value="${g.produit.id}"`, `value="${g.produit.id}" selected`) : liste}</optgroup></select></label>
         <label>Quantité<span class="qte"><input name="q${i}" inputmode="decimal" value="${qte(l, g.produit)}"><i id="u${i}">${esc(g.produit && g.produit.unite !== 'en cours' ? g.produit.unite : '')}</i></span></label></div></li>`; }).join('')}</ul>
-    <div class="deux"><label>Total payé<input name="m" inputmode="decimal" value="${num(total)}"></label><label>Date<input type="date" name="d" required value="${date}"></label></div>
+    <div class="deux"><label>Total payé<input name="m" inputmode="decimal" placeholder="0" value="${montant(total)}"></label><label>Date<input type="date" name="d" required value="${date}"></label></div>
     <div class="deux"><label>Enveloppe<select name="e">${options(noms(), env)}</select></label><label>Magasin<input name="mag" list="lmt" value="${esc(t.magasin && mesMagasins().find(x => norm(x).startsWith(norm(t.magasin))) || t.magasin)}"></label></div><datalist id="lmt">${options([...new Set([...mesMagasins(), ...SUGGESTIONS])])}</datalist>
     ${pied('Ranger et noter')}</form>`, d => {
     photo(); let ranges = 0; const mag = d.get('mag').trim();
@@ -626,20 +627,40 @@ function caisse() {
     dire(`Courses rangées.${m > 0 ? ` ${eur(m)} notés.` : ''}`, { annulable: true });
   });
 }
+// Un champ vide plutôt qu'un 0 à effacer avant d'écrire.
+const montant = n => n ? num(n) : '';
+const FACTURES = ['Loyer ou crédit', 'Électricité', 'Gaz', 'Eau', 'Internet et téléphone', 'Assurances', 'Mutuelle', 'Abonnements', 'Crèche ou école', 'Impôts'];
+const ligneFacture = (nom = '', m = 0) => `<div class="facture"><input name="fn" aria-label="Nom de la facture" placeholder="Nom" value="${esc(nom)}"><input name="fm" aria-label="Montant par mois" inputmode="decimal" placeholder="0" value="${montant(m)}"><button type="button" class="croix" data-retire aria-label="Retirer cette facture">×</button></div>`;
+const champFactures = () => { const f = db.budget.factures; return `<div id="lf" style="display:grid;gap:6px">${f.length ? f.map(x => ligneFacture(x.nom, x.montant)).join('') : FACTURES.slice(0, 7).map(x => ligneFacture(x)).join('')}</div><div class="rang puces">${FACTURES.filter(x => f.length ? !f.some(y => norm(y.nom) === norm(x)) : !FACTURES.slice(0, 7).includes(x)).map(x => `<button type="button" class="lien" data-facture="${esc(x)}">+ ${esc(x)}</button>`).join('')}<button type="button" class="lien" data-facture="">+ Autre facture</button></div>`; };
+// Une ligne sans montant proposée par Stocky n'est pas gardée ; une facture déjà connue, si.
+const lireFactures = d => { const m = d.getAll('fm'), avant = db.budget.factures.map(f => norm(f.nom)); return d.getAll('fn').map((nom, i) => ({ nom: nom.trim(), montant: lireNombre(m[i]) ?? 0 })).filter(f => f.montant > 0 || (f.nom && avant.includes(norm(f.nom)))).map(f => ({ ...f, nom: f.nom || 'Facture' })); };
+const COMPTE = '<p class="compte-vif" id="vif" role="status"></p>';
+function suivreCompte() { // le calcul bouge pendant qu'on écrit
+  const f = boite.querySelector('form'), n = x => lireNombre(x) ?? 0;
+  const calc = () => { const d = new FormData(f), r = n(d.get('r')), t = somme(d.getAll('fm').map(n)), c = d.has('s') ? n(d.get('s')) : db.budget.epargne, reste = r - t - c; $('#vif').innerHTML = `<span>Salaire <b>${eur(r)}</b></span><span>Factures <b>− ${eur(t)}</b></span>${c ? `<span>De côté <b>− ${eur(c)}</b></span>` : ''}<span class="total">Il te reste <b>${eur(reste)}</b></span>`; $('#vif').classList.toggle('moins', reste < 0); };
+  f.addEventListener('input', calc); calc();
+  f.addEventListener('click', e => { const q = e.target.closest('[data-facture]'); if (q) { $('#lf').insertAdjacentHTML('beforeend', ligneFacture(q.dataset.facture)); if (q.dataset.facture) q.remove(); const l = $('#lf').lastElementChild.querySelectorAll('input'); l[l[0].value ? 1 : 0].focus(); } if (e.target.closest('[data-retire]')) setTimeout(calc); });
+}
+function factures() {
+  const b = db.budget;
+  ouvrir(`<h2>Mes factures fixes</h2><form><label>Ton salaire, ou tes revenus par mois<input name="r" inputmode="decimal" placeholder="0" required value="${montant(b.revenus)}"></label><b>Tes factures, par mois</b>${champFactures()}${COMPTE}${pied('Enregistrer')}</form>`, d => {
+    photo(); b.revenus = lireNombre(d.get('r')) ?? 0; b.factures = lireFactures(d); const c = calcul();
+    dire(`Factures enregistrées : ${eur(c.factures)} par mois. Il te reste ${eur(c.reste)} ${c.quand}.`, { annulable: true });
+  }); suivreCompte();
+}
 function reglages() {
-  const b = db.budget, ligne = (f = { nom: '', montant: '' }) => `<div class="facture"><input name="fn" aria-label="Nom de la facture" value="${esc(f.nom)}"><input name="fm" aria-label="Montant" inputmode="decimal" value="${f.montant}"><button type="button" class="croix" data-retire aria-label="Retirer cette facture">×</button></div>`;
-  ouvrir(`<h2>Mon budget</h2><form><div class="deux"><label>Revenus par mois<input name="r" inputmode="decimal" required value="${b.revenus || ''}"></label><label>À mettre de côté<input name="s" inputmode="decimal" value="${b.epargne}"></label></div>
-    <b>Factures fixes</b><div id="lf" style="display:grid;gap:6px">${b.factures.map(ligne).join('')}</div><button type="button" class="lien" id="pf" style="text-align:left">Ajouter une facture</button>
-    <b>Enveloppes par mois</b>${b.enveloppes.map((e, i) => `<label class="ligne" style="justify-content:space-between">${esc(e.nom)}<input name="e${i}" inputmode="decimal" value="${e.prevu}" style="width:104px;height:auto"></label>`).join('')}${pied('Enregistrer')}</form>`, d => {
-    photo(); const m = d.getAll('fm');
-    b.revenus = lireNombre(d.get('r')) ?? 0; b.epargne = lireNombre(d.get('s')) ?? 0;
-    b.factures = d.getAll('fn').map((nom, i) => ({ nom: nom.trim(), montant: lireNombre(m[i]) ?? 0 })).filter(f => f.nom || f.montant);
+  const b = db.budget;
+  ouvrir(`<h2>Mon budget</h2><form><div class="deux"><label>Revenus par mois<input name="r" inputmode="decimal" placeholder="0" required value="${montant(b.revenus)}"></label><label>À mettre de côté<input name="s" inputmode="decimal" placeholder="0" value="${montant(b.epargne)}"></label></div>
+    <b>Factures fixes, par mois</b>${champFactures()}${COMPTE}
+    <b>Enveloppes par mois</b>${b.enveloppes.map((e, i) => `<label class="ligne" style="justify-content:space-between">${esc(e.nom)}<input name="e${i}" inputmode="decimal" placeholder="0" value="${montant(e.prevu)}" style="width:104px;height:auto"></label>`).join('')}${pied('Enregistrer')}</form>`, d => {
+    photo(); b.revenus = lireNombre(d.get('r')) ?? 0; b.epargne = lireNombre(d.get('s')) ?? 0; b.factures = lireFactures(d);
     b.enveloppes.forEach((e, i) => { e.prevu = lireNombre(d.get('e' + i)) ?? 0; });
     const ecart = calcul().vivre - somme(b.enveloppes.map(e => e.prevu));
     dire(Math.abs(ecart) < .01 ? 'Budget enregistré, tout est réparti.' : ecart > 0 ? `Budget enregistré. Il reste ${eur(ecart)} à répartir.` : `Budget enregistré, mais tes enveloppes dépassent de ${eur(-ecart)}.`, { annulable: true });
-  });
-  $('#pf').onclick = () => $('#lf').insertAdjacentHTML('beforeend', ligne());
+  }); suivreCompte();
 }
+// Toucher un montant le sélectionne : on écrit par-dessus, sans rien effacer.
+document.addEventListener('focusin', e => { const c = e.target; if (c.matches?.('input[inputmode=decimal]')) setTimeout(() => { if (document.activeElement === c) c.select(); }); });
 function telecharger(contenu, type, nom) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([contenu], { type }));
   a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -783,7 +804,7 @@ document.addEventListener('click', e => {
       const n = document.querySelector(`[data-id="${p.id}"]`); n.classList.add('bouge'); n.querySelector(`[data-act=${focus}]`).focus({ preventScroll: true });
       const k = db.produits.filter(manque).length; $('#nb').textContent = k || '';
     }
-    else ({ ajout: () => fiche(), aide: () => aide(), ecouter: () => aide(true), completer, import: () => $('#fichier').click(), export: exporter, base: prendreBase, pdf: coursesPdf, partager, ticket: choisirTicket, exemple, caisse, depense, paie, reglages, installer, monRepas, gouts, remplirSemaine, autresRepas: () => { tour++; dessiner(); },
+    else ({ ajout: () => fiche(), aide: () => aide(), ecouter: () => aide(true), completer, import: () => $('#fichier').click(), export: exporter, base: prendreBase, pdf: coursesPdf, partager, ticket: choisirTicket, exemple, caisse, depense, paie, reglages, factures, installer, monRepas, gouts, remplirSemaine, autresRepas: () => { tour++; dessiner(); },
       repasCourses: () => versCourses(db.plan.filter(x => joursSemaine().includes(x.date) && recette(x.r)).map(x => [recette(x.r), x.e])) })[d.act]?.();
   }
 });
