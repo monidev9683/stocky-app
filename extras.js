@@ -30,3 +30,12 @@ export function moisDernier(aujourdhui) {
   const [a, m] = aujourdhui.split('-').map(Number), p = m === 1 ? [a - 1, 12] : [a, m - 1], s = x => String(x).padStart(2, '0');
   return { debut: `${p[0]}-${s(p[1])}-01`, fin: `${a}-${s(m)}-01` };
 }
+
+// L'explication de l'appli : affichée dans « Comment ça marche » et lue par la voix de l'appareil (environ 30 secondes).
+export const EXPLICATION = [
+  'Salut, moi c\'est Stocky ! Je retiens ce qu\'il y a chez toi.',
+  'Appuie sur plus quand tu as un produit, et sur moins quand il n\'y en a plus : il part dans tes courses.',
+  'Organise ton stock comme bon te semble : ajoute les aliments qui manquent et supprime ceux que tu n\'achètes jamais.',
+  'Pour aller plus vite, touche le micro et parle-moi. Dis par exemple : j\'ai pris deux thons, ou : j\'ai racheté six œufs.',
+  'Je te propose aussi des repas avec ce que tu as, et je t\'aide à suivre ton budget.'
+];

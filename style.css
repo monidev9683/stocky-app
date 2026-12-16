@@ -254,3 +254,5 @@ h3{font-size:1.02rem;font-weight:700}
 .ingredients button{border:2px solid var(--trait);border-radius:8px;min-height:38px;padding:4px 12px;margin-left:6px;font-weight:600;color:var(--encre);background:var(--blanc)}
 .carre .ingredients button{border-radius:4px}
 @media(max-width:420px){.ingredients li:has(button){flex-wrap:wrap}}
+.quantites{margin:0;padding-left:20px;display:grid;gap:4px}.quantites li::marker{color:var(--cuivre)}
+dialog h2:focus{outline:none}

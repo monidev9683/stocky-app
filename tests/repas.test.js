@@ -48,3 +48,16 @@ test('chaque type de repas a des idées, sans dessert au dîner', () => {
   for (const k of ['', 'vite', 'four', 'leger', 'douceur']) assert.ok(RECETTES.filter(GENRES[k][1]).length >= 5, k);
   assert.ok(!RECETTES.filter(GENRES[''][1]).some(r => r.nom === 'Crêpes'));
 });
+test('les recettes ont du goût, et les deux gratins sont différents', () => {
+  for (const r of RECETTES) assert.ok(r.epices && r.quantites && r.etapes, r.nom);
+  assert.ok(R('Gratin de pommes de terre').ing.includes('fromage'));
+  assert.ok(R('Gratin dauphinois').ing.includes('ail') && !R('Gratin dauphinois').ing.includes('fromage'));
+  assert.equal(analyser(R('Gratin dauphinois'), S([['Pommes de terre', 2], ['Crème fraîche', 1], ['Ail', 1]])).manquent, 0);
+});
+test('les idées changent chaque jour, et rien ne se perd', () => {
+  const s = listeDeDepart().map(p => ({ ...p, q: 2 })), noms = n => proposer(RECETTES, s, null, n).map(a => a.recette.nom);
+  const a = noms(1), b = noms(2);
+  assert.ok(!a.slice(0, 3).some(x => b.slice(0, 3).includes(x)));
+  assert.deepEqual(a, noms(1)); assert.deepEqual([...a].sort(), [...b].sort());
+  assert.equal(proposer(RECETTES, s, null, 5)[0].manquent, 0);
+});

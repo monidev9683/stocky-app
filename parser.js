@@ -20,7 +20,8 @@ const VIDES = new Set(('je j ai a as on nous tu il elle y en de d du des le la l
 const racine = m => m.length > 3 ? m.replace(/[sx]$/, '') : m;
 const UNITES_R = new Set(UNITES.map(racine));
 
-export const mots = s => norm(s).replace(/[^a-z0-9]+/g, ' ').trim().split(' ')
+// « viande hachée » veut dire « haché », et « petits pois » compte pour un seul mot (« petit » est ignoré ailleurs).
+export const mots = s => norm(s).replace(/[^a-z0-9]+/g, ' ').replace(/\bviandes? hachees?\b/g, 'hache').replace(/\bpetits? pois\b/g, 'petitpois').trim().split(' ')
   .filter(m => m && !VIDES.has(m) && !/^\d/.test(m) && !(m in NOMBRES)).map(racine).filter(m => !UNITES_R.has(m));
 
 const INTENTIONS = [
@@ -121,6 +122,8 @@ export function comprendre(texte, produits, enveloppes) {
   const ou = enveloppeDe(texte, enveloppes);
   const actions = [];
   const original = new Map(String(texte).toLowerCase().split(/[\s,;.!?]+|['’]/).flatMap(m => mots(m).map(r => [r, m])));
+  if (/\bviandes? hachees?\b/.test(norm(texte))) original.set('hache', 'viande hachée');
+  original.set('petitpoi', 'petits pois');
   let intention = null, achat = false;
   for (const clause of t.split(/,|;|\.\s|\bet\b|\bpuis\b/)) {
     const vu = INTENTIONS.find(([, re]) => re.test(clause));

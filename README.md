@@ -9,10 +9,13 @@ On dit ou on écrit une phrase, comme « j'ai pris 2 thons et du riz » ou « j'
 ## Ce que fait l'appli
 
 - **Stock** : les produits rangés par endroit (frigo, congélateur, placard, buanderie, salle de bain), avec des boutons − et +
+- **Liste de départ** : les aliments du quotidien sont déjà là. Chacun organise son inventaire comme bon lui semble, en ajoutant ce qui manque et en supprimant ce qui est de trop
+- **Commande vocale** : on touche le micro et on parle, par exemple « il me reste 6 œufs »
+- **Explication à écouter** : le bouton « Comment ça marche » présente l'appli en 30 secondes, avec la voix de l'appareil
 - **Dates** : Stocky signale ce qui est à manger vite et propose des repas pour l'utiliser
 - **Courses** : un produit s'ajoute à la liste dès qu'il passe sous son minimum, ou à la main, avec un choix par magasin et par catégorie. La liste s'envoie par message ou s'enregistre en PDF
 - **Ticket de caisse** : une photo du ticket range les produits et note la dépense. La lecture se fait dans le navigateur avec [Tesseract.js](https://github.com/naptha/tesseract.js), et Stocky retient les corrections
-- **Repas** : trois idées à la fois, triées selon ce qu'il y a dans le stock, avec un mode pour les enfants difficiles, un planning de la semaine, et les ingrédients manquants envoyés dans les courses
+- **Repas** : une recette du jour et trois idées qui changent chaque jour, triées selon ce qu'il y a dans le stock, avec quantités, épices et étapes, avec un mode pour les enfants difficiles, un planning de la semaine, et les ingrédients manquants envoyés dans les courses
 - **Budget** : ce qu'il reste en tout et par jour, d'une paie à la suivante, avec des enveloppes et une médaille quand le budget a tenu
 - **Phrases en français** : analysées dans le navigateur par `parser.js`, sans service payant. En cas de doute, Stocky demande.
 - **Deux interfaces, une seule appli** : Fun (étagères et dessins) ou Carré (liste compacte et icônes au trait), selon la personnalité de celui qui l'utilise, avec cinq palettes de couleurs au choix

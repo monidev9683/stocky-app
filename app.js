@@ -1,9 +1,9 @@
 import { comprendre, versUnite, pas, norm } from './parser.js';
 import { listePdf } from './pdf.js';
 import { lireTicket, deviner, cleTicket } from './ticket.js';
-import { listeDeDepart } from './base.js';
+import { listeDeDepart, manquants } from './base.js';
 import { RECETTES, GENRES, ALIMENTS, PASSE_DEPART, analyser, proposer, equilibre } from './repas.js';
-import { COULEURS, joursAvant, direDate, aSurveiller, texteListe, bilan, moisDernier } from './extras.js';
+import { COULEURS, joursAvant, direDate, aSurveiller, texteListe, bilan, moisDernier, EXPLICATION } from './extras.js';
 import { image } from './icones.js';
 
 const CLE = 'stocky-v1';
@@ -68,6 +68,9 @@ function valider(d) {
       enveloppes: b.enveloppes?.length ? separer(b.enveloppes.map(e => ({ nom: String(e.nom), prevu: n(e.prevu) }))) : base.budget.enveloppes }
   };
 }
+const Reco = window.SpeechRecognition || window.webkitSpeechRecognition; // le micro
+const VOIX = 'speechSynthesis' in window; // la lecture à voix haute
+let numVoix = 0;
 let db, vue = 'stock', lieu = 'Tout', filtre = '', attente = [];
 const passe = [];
 let style = 'fun';
@@ -100,7 +103,7 @@ const noms = () => db.budget.enveloppes.map(e => e.nom);
 const manque = p => p.voulu || (p.q != null && p.q < p.min);
 // `voulu` est la quantité ajoutée à la main sur la liste de courses (0 : rien).
 const aPrendre = p => Math.max(pas(p), Number(p.voulu) || 0, p.unite === 'g' || p.unite === 'kg' ? net(p.min - (p.q ?? 0)) : Math.ceil(p.min - (p.q ?? 0)));
-const accorder = (u, n) => /^(k?g|[cm]?l|en cours)$/i.test(u) ? u : u.split(' ').map(m => {
+const accorder = (u, n) => !u || /^(k?g|[cm]?l|en cours)$/i.test(u) ? u : u.split(' ').map(m => {
   if (n < 2) return /aux$/.test(m) && !/eaux$/.test(m) ? m.replace(/aux$/, 'al') : m.replace(/(?<=..)[sx]$/, '');
   return /[sxz]$/.test(m) ? m : /al$/.test(m) ? m.replace(/al$/, 'aux') : /eau$/.test(m) ? m + 'x' : m + 's';
 }).join(' ');
@@ -110,7 +113,7 @@ const avecUnite = (n, p) => `${num(n)}${p.unite && p.unite !== 'en cours' ? ' ' 
 const SUGGESTIONS = ['Action', 'Albert Heijn', 'Aldi', 'Carrefour', 'Colruyt', 'Delhaize', 'Intermarché', 'Kruidvat', 'Lidl'];
 const decouper = s => s.split(' / ').map(x => x.trim()).filter(Boolean);
 const mesMagasins = () => [...new Set([...db.produits.flatMap(p => decouper(p.magasin)), ...db.magasins])].sort((x, y) => x.localeCompare(y, 'fr'));
-const RAYONS = ['Boissons', 'Entretien et ménager', 'Épices et aromates', 'Fruits', 'Hygiène', 'Légumes frais', 'Pain', 'Viande'];
+const RAYONS = ['Boissons', 'Entretien et ménager', 'Épices et aromates', 'Fruits', 'Hygiène', 'Légumes frais', 'Pain', 'Poisson', 'Viande', 'Volaille'];
 const mesRayons = () => [...new Set([...db.produits.map(p => p.rayon), ...db.rayons, ...RAYONS])].filter(x => x !== 'Divers').sort((x, y) => x.localeCompare(y, 'fr')).concat('Divers');
 const aListe = () => db.produits.filter(p => manque(p) && (!db.rayon || p.rayon === db.rayon) && (!db.magasin || decouper(p.magasin).includes(db.magasin)));
 function placer(p) { // un produit ajouté depuis la liste d'un magasin va dans ce magasin
@@ -124,13 +127,13 @@ const DESSINS = [
   [/(ciboulette|persil) hache/, '🌿'], [/(echalote|oignon)s?( \w+)? hache/, '🧅'], [/ail hache/, '🧄'], [/^vinaigre/, '🫙'], [/tomates? cerise/, '🍅'], [/^(fromage|ricotta)/, '🧀'], [/^cake/, '🍰'], [/^crepe/, '🥞'],
   [/creme (fraiche|liquide|entiere)/, '🥛'], [/papier (aluminium|cuisson)|film alimentaire/, '🍱'], [/goûter|pate a tartiner/, '🍫'],
   [/jus de pomme|bulles/, '🥤'], [/^epices/, '🌶️'], [/lave-vaisselle/, '🫧'], [/maretsu/, '🧀'], [/\bchips\b/, '🥨'],
-  [/\bamande|noisette|\bnoix\b|cajou|pistache|fruits? secs?|pignon/, '🌰'], [/cacahuete|arachide/, '🥜'], [/noix de coco|\bcoco\b/, '🥥'], [/raisins? secs?/, '🍇'],
+  [/\bamande|noisette|\bnoix\b|cajou|pistache|fruits? secs?|\bpignon/, '🌰'], [/cacahuete|arachide/, '🥜'], [/noix de coco|\bcoco\b/, '🥥'], [/raisins? secs?/, '🍇'],
   [/croquettes? (pour )?(chat|chien)|\bchats?\b|\bchiens?\b|litiere/, '🐾'], [/couche|bebe/, '🍼'], [/bougie/, '🕯️'],
-  [/citron/, '🍋'], [/\borange/, '🍊'], [/ananas/, '🍍'], [/cerise/, '🍒'], [/kiwi/, '🥝'], [/melon/, '🍈'], [/pasteque/, '🍉'], [/mangue/, '🥭'], [/avocat/, '🥑'],
+  [/citron/, '🍋'], [/\borange|clementine|mandarine/, '🍊'], [/ananas/, '🍍'], [/cerise/, '🍒'], [/kiwi/, '🥝'], [/melon/, '🍈'], [/pasteque/, '🍉'], [/mangue/, '🥭'], [/avocat/, '🥑'],
   [/salade|laitue|\broquette|\bmache\b/, '🥬'], [/champignon/, '🍄'], [/aubergine/, '🍆'], [/lentille/, '🫘'], [/gaufre/, '🧇'], [/croissant|viennoiserie/, '🥐'], [/glace/, '🍨'], [/bonbon/, '🍬'],
-  [/merguez/, '🌭'], [/crevette|scampi/, '🦐'], [/\bthe\b|tisane|infusion/, '🍵'], [/\bvin\b/, '🍷'], [/biere/, '🍺'], [/cereale|muesli|avoine/, '🥣'], [/moutarde/, '🫙'], [/origan|basilic|thym|laurier|menthe/, '🌿'],
+  [/merguez/, '🌭'], [/crevette|scampi|moules/, '🦐'], [/cordons? bleus?/, '🥩'], [/\bthe\b|tisane|infusion/, '🍵'], [/\bvin\b/, '🍷'], [/biere/, '🍺'], [/cereale|muesli|avoine/, '🥣'], [/moutarde/, '🫙'], [/origan|basilic|thym|laurier|menthe/, '🌿'],
   [/\boeufs?\b/, '🥚'], [/beurre/, '🧈'], [/pizza/, '🍕'], [/soupe|bouillon/, '🍲'], [/spaghetti|penne|pastine|bolo/, '🍝'], [/nouille/, '🍜'], [/\briz\b/, '🍚'],
-  [/thon|sardine|maquereau|colin|saumon|fish|poisson/, '🐟'], [/fruits de mer/, '🦐'], [/poulet|nugget/, '🍗'], [/jambon|lardon|chorizo/, '🥓'],
+  [/thon|sardine|maquereau|colin|saumon|fish|poisson/, '🐟'], [/fruits de mer/, '🦐'], [/poulet|dinde|nugget/, '🍗'], [/jambon|lardon|chorizo/, '🥓'],
   [/saucis|boudin|fricadelle/, '🌭'], [/hache|steak|porc|agneau|viande|paupiette|carbonade|cordon/, '🥩'],
   [/pommes? de terre|patate|croquette/, '🥔'], [/frites/, '🍟'], [/carotte/, '🥕'], [/brocoli|chou/, '🥦'], [/mais\b/, '🌽'], [/olive/, '🫒'],
   [/ketchup|tomate/, '🍅'], [/concombre|courgette|cornichon/, '🥒'], [/poivron/, '🫑'], [/oignon|echalote/, '🧅'], [/\bail\b/, '🧄'], [/epinard|poireau|celeri|navet|persil|ciboulette|herbe|estragon/, '🌿'],
@@ -143,7 +146,7 @@ const DESSINS = [
   [/savon/, '🧼'], [/eponge/, '🧽'], [/lessive|adoucissant/, '🧺'], [/ampoule/, '💡'], [/pile/, '🔋'], [/sacs?\b/, '🛍️'], [/nettoyant|produit|javel|calcaire|lave-vaisselle|vaisselle|bicarbonate/, '🫧']
 ];
 // Produit inconnu : on prend le dessin de sa catégorie, sinon un simple chariot.
-const DESSINS_RAYON = [[/fruits secs|noix/, '🌰'], [/fruit/, '🍎'], [/legume/, '🥬'], [/epice|aromate|herbe/, '🌿'], [/viande|boucherie/, '🥩'], [/charcuterie/, '🥓'], [/poisson/, '🐟'], [/fromage/, '🧀'], [/boisson/, '🥤'],
+const DESSINS_RAYON = [[/fruits secs|noix/, '🌰'], [/fruit/, '🍎'], [/legume/, '🥬'], [/epice|aromate|herbe/, '🌿'], [/volaille/, '🍗'], [/viande|boucherie/, '🥩'], [/charcuterie/, '🥓'], [/poisson/, '🐟'], [/fromage/, '🧀'], [/boisson/, '🥤'],
   [/pain|boulangerie/, '🍞'], [/gateau|dessert/, '🍪'], [/sauce/, '🫙'], [/pates|riz/, '🍝'], [/soupe/, '🍲'], [/conserve/, '🥫'], [/aperitif/, '🥨'], [/maquillage/, '💄'], [/hygiene/, '🧴'], [/entretien|menage/, '🧽'], [/anima/, '🐾'], [/frais/, '🥛'], [/surgele/, '🧊']];
 const dessinAuto = p => { const n = norm(p.nom), r = norm(p.rayon); return (DESSINS.find(([re]) => re.test(n)) || DESSINS_RAYON.find(([re]) => re.test(r)))?.[1] || '🛒'; };
 const dessin = p => esc(p.dessin) || dessinAuto(p);
@@ -237,11 +240,11 @@ function vueStock() {
     <div class="rang"><button class="plein" data-act="base">Prendre la liste de départ</button><button class="lien" data-act="ajout">Ajouter un produit</button><button class="lien" data-act="import">Importer une sauvegarde</button><button class="lien" data-act="exemple">Voir un exemple</button></div></div>`;
   const f = norm(filtre.trim()), l = db.produits.filter(p => (lieu === 'Tout' || p.lieu === lieu) && (!f || norm(p.nom + ' ' + p.rayon).includes(f)));
   const rayons = new Map(); for (const p of l) rayons.set(p.rayon, [...(rayons.get(p.rayon) || []), p]);
-  const debut = aCompter() ? `<div class="vide debut"><h2>Compte ce que tu as</h2><p>Appuie sur + pour chaque produit que tu as chez toi, et sur − si tu n'en as plus : il ira dans tes courses. Touche un produit pour le modifier ou le supprimer.</p><div class="rang"><button class="lien" data-act="import">Importer une sauvegarde</button><button class="lien" data-act="exemple">Voir un exemple rempli</button></div></div>` : '';
+  const debut = aCompter() ? `<div class="vide debut"><h2>Organise ton stock comme bon te semble</h2><p>Cette liste est un point de départ. Appuie sur + pour ce que tu as, et sur − s'il n'y en a plus : le produit ira dans tes courses. Ajoute les aliments qui manquent, et touche un produit pour le modifier ou le supprimer.</p>${Reco ? '<p><b>Tu peux aussi parler.</b> Touche le micro en haut et dis par exemple « il me reste 6 œufs ».</p>' : ''}<div class="rang">${VOIX ? '<button class="plein" data-act="ecouter">Écouter l\'explication</button>' : '<button class="plein" data-act="aide">Comment ça marche</button>'}<button class="lien" data-act="import">Importer une sauvegarde</button><button class="lien" data-act="exemple">Voir un exemple rempli</button></div></div>` : '';
   return debut + bandeauDates() + `<div class="lieux">${['Tout', ...LIEUX].map(x => `<button data-lieu="${x}" aria-pressed="${x === lieu}">${x}</button>`).join('')}</div>
     <div class="outils"><input id="filtre" type="search" placeholder="Chercher un produit" aria-label="Chercher un produit" value="${esc(filtre)}"><button class="plein" data-act="ajout">Ajouter</button></div>
     <div id="rayons">${[...rayons].map(([r, ps]) => `<section><h2>${esc(r)}</h2><div class="etagere">${ps.map(tuile).join('')}</div></section>`).join('') || '<div class="vide"><p>Aucun produit ne correspond.</p></div>'}</div>
-    <div class="rang"><button class="lien" data-act="export">Télécharger ma sauvegarde</button><button class="lien" data-act="import">Importer une sauvegarde</button></div>`;
+    <div class="rang"><button class="lien" data-act="aide">Comment ça marche</button>${manquants(db.produits).length ? '<button class="lien" data-act="completer">Ajouter les produits courants qui manquent</button>' : ''}<button class="lien" data-act="export">Télécharger ma sauvegarde</button><button class="lien" data-act="import">Importer une sauvegarde</button></div>`;
 }
 const dateCourte = p => { const n = joursAvant(p, jour()); return n == null ? '' : `<small class="${n <= 3 ? 'alerte' : ''}">${direDate(n, p.perime)}</small>`; };
 function bandeauDates() {
@@ -295,13 +298,21 @@ const acceptes = e => e ? db.enfant.passe : null, enfantOuNon = () => db.pourEnf
 let genre = '';
 const presse = () => new Set(aSurveiller(db.produits, jour()).vite.map(x => x.p.id));
 function idees3(g = genre) { // les repas faisables qui utilisent ce qui périme bientôt passent devant
-  const l = proposer(toutes().filter(GENRES[g][1]), db.produits, enfantOuNon()), s = presse(), utile = a => !a.manquent && a.lignes.some(x => x.etat === 'ok' && s.has(x.produit.id));
+  const l = proposer(toutes().filter(GENRES[g][1]), db.produits, enfantOuNon(), enJours(jour())), s = presse(), utile = a => !a.manquent && a.lignes.some(x => x.etat === 'ok' && s.has(x.produit.id));
   return s.size ? [...l.filter(utile), ...l.filter(a => !utile(a))] : l;
 }
 // La même toute la journée, parmi les repas faisables.
 function recetteDuJour() {
   const l = idees3(''), prets = l.filter(a => !a.manquent && !a.inconnus), choix = (prets.length ? prets : l.slice(0, 6)).sort((x, y) => x.recette.id < y.recette.id ? -1 : 1);
   return choix[enJours(jour()) % choix.length];
+}
+// La recette du jour est déjà affichée : une autre, prise plus loin parmi les repas aussi faciles à faire, la remplace.
+function sansDuJour(l, duJour) {
+  const i = l.findIndex(a => a.recette === duJour?.recette); if (i < 0) return l;
+  const [vu] = l.splice(i, 1); if (i > 2) return l;
+  const pareils = l.slice(3).filter(a => a.manquent === vu.manquent && !a.inconnus === !vu.inconnus), autre = pareils[pareils.length >> 1];
+  if (autre) { l.splice(l.indexOf(autre), 1); l.splice(i, 0, autre); }
+  return l;
 }
 function remplirSemaine() {
   photo(); const pris = new Set(db.plan.filter(x => joursSemaine().includes(x.date)).map(x => x.r)), l = idees3('').filter(a => !pris.has(a.recette.id)); let n = 0;
@@ -320,13 +331,13 @@ function carteRepas(a) { const s = presse(), vite = [...new Set(a.lignes.filter(
       return `<button class="idee" data-recette="${a.recette.id}" data-enfant="${db.pourEnfant ? 1 : 0}"><span class="dessin" aria-hidden="true">${image(a.recette.dessin)}</span><span><b>${esc(a.recette.nom)}</b><small>${a.recette.temps ? `${a.recette.temps} min` : 'Mon repas'}${q.contient.length ? `, avec ${esc(liste(q.contient))}` : ''}</small>${q.ajout ? `<small>Pour compléter : ${esc(q.ajout.charAt(0).toLowerCase() + q.ajout.slice(1))}</small>` : ''}<small>${etatRepas(a)}</small>${vite.length ? `<small class="alerte">À manger vite : ${esc(liste(vite))}</small>` : ''}</span></button>`; }
 function vueRepas() {
   const duJour = recetteDuJour();
-  const prevus = db.plan.filter(x => recette(x.r)), jours = joursSemaine(), idees = idees3().filter(x => x.recette !== duJour?.recette);
+  const prevus = db.plan.filter(x => recette(x.r)), jours = joursSemaine(), idees = sansDuJour(idees3(), duJour);
   if (tour * 3 >= idees.length) tour = 0;
   const manquants = prevus.filter(x => jours.includes(x.date)).some(x => analyser(recette(x.r), db.produits, acceptes(x.e)).manquent);
   const semaine = `<h2>Ma semaine</h2><button class="lien" data-act="remplirSemaine">Remplir ma semaine</button><ul class="liste semaine">${jours.map(d => { const l = prevus.filter(x => x.date === d);
     return `<li><b class="jour">${nomJour(d)}</b><div class="nom">${l.map(x => { const t = recette(x.r); return `<div class="prevu"><button class="titre" data-recette="${t.id}" data-plan="${x.id}" data-enfant="${x.e ? 1 : 0}"><span class="mini-d" aria-hidden="true">${image(t.dessin)}</span>${esc(t.nom)}<small>${x.e ? 'Pour l\'enfant. ' : ''}${etatRepas(analyser(t, db.produits, acceptes(x.e)))}</small></button><button class="croix" data-deplanifier="${x.id}" aria-label="Enlever ${esc(t.nom)}">×</button></div>`; }).join('')}<button class="lien" data-choisir="${d}">${l.length ? 'Ajouter' : 'Choisir un repas'}</button></div></li>`; }).join('')}</ul>
     ${manquants ? '<button class="plein large" style="margin-top:12px" data-act="repasCourses">Mettre ce qui manque dans les courses</button>' : ''}`;
-  const haut = `<h2 style="margin-top:4px">On mange quoi ?</h2><p>Des idées de repas selon ce que tu as dans ton stock.</p>
+  const haut = `<h2 style="margin-top:4px">On mange quoi ?</h2><p>Des idées de repas selon ce que tu as dans ton stock. Elles changent chaque jour.</p>
     <div class="qui" role="group" aria-label="Pour qui ?"><button data-qui="" aria-pressed="${!db.pourEnfant}">Tout le monde</button><button data-qui="1" aria-pressed="${db.pourEnfant}">Enfant difficile</button></div>
     ${db.pourEnfant ? '<button class="lien" data-act="gouts">Choisir ce qui passe et ce qui ne passe pas</button>' : ''}
     ${aCompter() || !db.produits.length ? '<p>Compte d\'abord quelques produits dans Stock, et les idées seront triées pour toi.</p>' : ''}
@@ -344,9 +355,12 @@ function ficheRepas(t, planId, e) {
   const a = analyser(t, db.produits, acceptes(e)), q = equilibre(a, db.produits, acceptes(e)), etats = { ok: 'en stock', compter: 'il t\'en reste ?', manque: 'à acheter' };
   ouvrir(`<h2>${esc(t.nom)}</h2><form><ul class="ingredients">${a.lignes.map(l => `<li class="${l.etat}"><b>${esc(l.etat === 'manque' || !l.produit ? nommer(l.nom) : l.produit.nom)}</b><span>${l.etat === 'manque' && l.facultatif ? 'facultatif' : etats[l.etat] + (l.cache ? ', à mixer' : '')}${l.etat === 'compter' ? ` <button type="button" data-reste="1" data-id="${l.produit.id}">Oui</button><button type="button" data-reste="0" data-id="${l.produit.id}">Non</button>` : ''}</span></li>`).join('')}</ul>
     ${q.ajout ? `<p>Pour compléter : ${esc(q.ajout.charAt(0).toLowerCase() + q.ajout.slice(1))}.</p>` : ''}
+    ${t.quantites ? `<h3>Pour 4 personnes</h3><ul class="quantites">${t.quantites.split(/, (?=\d|une? |8 )/).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${t.epices ? `<p><b>Pour le goût :</b> ${esc(t.epices)}.</p>` : ''}
     ${t.etapes ? `<h3>Les étapes</h3><ol class="etapes">${etapes(t).map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}<label>Prévoir pour${choixJour()}</label>
     <div class="rang"><button class="plein">Planifier</button><button type="button" class="plein" data-cuisine>Je l'ai cuisiné</button></div>
     <div class="rang" style="margin-top:0">${a.manquent ? '<button type="button" class="lien" data-manque>Ajouter ce qui manque aux courses</button>' : ''}${t.perso ? '<button type="button" class="lien alerte" data-oublier>Supprimer ce repas</button>' : ''}<button type="button" class="lien" data-fermer>Fermer</button></div></form>`, d => planifier(t, d.get('jour'), e));
+  const titre = boite.querySelector('h2'); titre.tabIndex = -1; titre.focus(); boite.scrollTop = 0; // la fiche s'ouvre en haut, pas sur le choix du jour
   // « Il t'en reste ? » : la réponse met aussi le stock à jour.
   for (const b of boite.querySelectorAll('[data-reste]')) b.onclick = () => { photo(); db.produits.find(p => p.id === b.dataset.id).q = +b.dataset.reste; garder(); dessiner(); boite.close(); ficheRepas(t, planId, e); };
   boite.querySelector('[data-cuisine]').onclick = () => { boite.close(); cuisiner(t, planId, e); };
@@ -637,6 +651,36 @@ function exemple() {
 
 function prendreBase() { photo(); db.produits = valider({ produits: listeDeDepart() }).produits; garder(); dessiner(); dire('Voici des produits courants. Compte ce que tu as.', { annulable: true }); }
 
+// Ajoute les produits courants absents du stock, sans toucher à ceux qui y sont déjà.
+function completer() {
+  const l = manquants(db.produits); if (!l.length) return;
+  photo(); db.produits.push(...valider({ produits: l.map(p => ({ ...p, id: id() })) }).produits); garder(); dessiner(); scrollTo(0, 0);
+  dire(`${l.length} produit${l.length > 1 ? 's ajoutés' : ' ajouté'}. Supprime ceux qui ne te servent pas.`, { annulable: true });
+}
+
+/* ---------- explication, à lire ou à écouter ---------- */
+const boutonVoix = () => boite.querySelector('[data-voix]');
+function taire() { if (!VOIX) return; numVoix++; speechSynthesis.cancel(); const b = boutonVoix(); if (b) b.textContent = 'Écouter l\'explication'; }
+function parler() {
+  const voix = speechSynthesis.getVoices(), fr = voix.filter(v => /^fr/i.test(v.lang)), v = fr.find(x => /^fr.(BE|FR)/i.test(x.lang)) || fr[0], etat = $('#etat-voix');
+  if (voix.length && !v) { etat.textContent = 'Ton appareil n\'a pas de voix française. Tu peux lire le texte.'; return; }
+  taire(); const tour = numVoix; etat.textContent = ''; boutonVoix().textContent = 'Arrêter';
+  // Une phrase à la fois : certains navigateurs coupent les textes longs.
+  EXPLICATION.forEach((t, i) => {
+    const u = new SpeechSynthesisUtterance(t); u.lang = v?.lang.replace('_', '-') || 'fr-FR'; if (v) u.voice = v;
+    u.onend = () => { if (tour === numVoix && i === EXPLICATION.length - 1) taire(); };
+    u.onerror = () => { if (tour !== numVoix) return; taire(); etat.textContent = 'La voix ne marche pas ici. Tu peux lire le texte.'; };
+    speechSynthesis.speak(u);
+  });
+}
+function aide(ecouter) {
+  ouvrir(`<h2>Comment ça marche</h2><form>${EXPLICATION.map(t => `<p>${esc(t)}</p>`).join('')}<p id="etat-voix" class="alerte" role="status"></p>
+    <div class="rang">${VOIX ? '<button type="button" class="plein" data-voix>Écouter l\'explication</button>' : ''}<button type="button" class="lien" data-fermer>Fermer</button></div></form>`, () => {});
+  if (ecouter) parler();
+}
+boite.addEventListener('close', taire);
+addEventListener('pagehide', taire);
+
 /* ---------- gestes ---------- */
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -661,6 +705,7 @@ document.addEventListener('click', e => {
   else if (d.style) habiller(d.style);
   else if (d.lieu) { lieu = d.lieu; dessiner(); }
   else if ('annuler' in d) annuler();
+  else if ('voix' in d) b.textContent === 'Arrêter' ? taire() : parler();
   else if ('fermer' in d) boite.close();
   else if ('retire' in d) b.parentElement.remove();
   else if (d.rep) {
@@ -680,7 +725,7 @@ document.addEventListener('click', e => {
       const n = document.querySelector(`[data-id="${p.id}"]`); n.classList.add('bouge'); n.querySelector(`[data-act=${focus}]`).focus({ preventScroll: true });
       const k = db.produits.filter(manque).length; $('#nb').textContent = k || '';
     }
-    else ({ ajout: () => fiche(), import: () => $('#fichier').click(), export: exporter, base: prendreBase, pdf: coursesPdf, partager, ticket: choisirTicket, exemple, caisse, depense, paie, reglages, monRepas, gouts, remplirSemaine, autresRepas: () => { tour++; dessiner(); },
+    else ({ ajout: () => fiche(), aide: () => aide(), ecouter: () => aide(true), completer, import: () => $('#fichier').click(), export: exporter, base: prendreBase, pdf: coursesPdf, partager, ticket: choisirTicket, exemple, caisse, depense, paie, reglages, monRepas, gouts, remplirSemaine, autresRepas: () => { tour++; dessiner(); },
       repasCourses: () => versCourses(db.plan.filter(x => joursSemaine().includes(x.date) && recette(x.r)).map(x => [recette(x.r), x.e])) })[d.act]?.();
   }
 });
@@ -714,11 +759,11 @@ document.addEventListener('submit', e => {
   ajouterListe(t); if (attente.length) scrollTo(0, 0); else $('#ajout-liste input').focus({ preventScroll: true });
 });
 
-const Reco = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (Reco) {
   const m = $('#micro'); m.hidden = false; let r = null;
   m.onclick = () => {
     if (r) return r.stop();
+    taire(); // pour que le micro n'entende pas Stocky
     r = new Reco(); r.lang = 'fr-FR'; r.interimResults = true;
     r.onstart = () => { m.classList.add('ecoute'); dire('Je t\'écoute.'); };
     r.onresult = ev => { const x = ev.results[ev.results.length - 1]; $('#phrase').value = x[0].transcript; if (x.isFinal) { $('#phrase').value = ''; ecouterPhrase(x[0].transcript); } };
