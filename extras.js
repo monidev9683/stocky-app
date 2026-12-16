@@ -6,6 +6,12 @@ export const COULEURS = {
   tomate: ['Tomate', '#8a2419', '#33683d'], ardoise: ['Ardoise', '#333c4a', '#2f62a8']
 };
 
+// Le côté Carré a ses propres teintes : des dégradés sombres et un métal. nom : [affiché, haut du dégradé, bas du dégradé, métal]
+export const COULEURS_PRO = {
+  graphite: ['Graphite et champagne', '#3a3d42', '#101113', '#c9ad7c'], nuit: ['Bleu nuit et acier', '#24405f', '#0a1626', '#a9b8c8'], bordeaux: ['Bordeaux et or rose', '#5e2433', '#220b12', '#d3a08c'],
+  anglais: ['Vert anglais et laiton', '#23483c', '#091a15', '#c2a866'], titane: ['Titane et platine', '#59626d', '#23282e', '#d0d5da']
+};
+
 const jourN = s => Date.parse(s + 'T00:00:00Z') / 864e5;
 // Jours avant la date notée : négatif si elle est dépassée, null s'il n'y a pas de date ou plus de stock.
 export const joursAvant = (p, aujourdhui) => p.perime && p.q !== 0 ? jourN(p.perime) - jourN(aujourdhui) : null;
@@ -21,6 +27,26 @@ export function aSurveiller(produits, aujourdhui) {
 // groupes : [[catégorie, [« 2 boîtes de thon », ...]], ...]
 export const texteListe = (titre, groupes) => `${titre}\n` + groupes.map(([g, l]) => `\n${g}\n${l.map(x => `- ${x}`).join('\n')}\n`).join('');
 
+// « 0470 12 34 56 » devient « 32470123456 ». Sans indicatif : Belgique, ou France pour un 06 ou 07 à dix chiffres. null si le numéro est incomplet.
+export function numeroInternational(s) {
+  let n = String(s).replace(/\(0\)/g, '').replace(/[^\d+]/g, '');
+  if (n.startsWith('+')) n = n.slice(1); else if (n.startsWith('00')) n = n.slice(2);
+  else if (/^0[67]\d{8}$/.test(n)) n = '33' + n.slice(1); else if (/^0\d{8,9}$/.test(n)) n = '32' + n.slice(1); else if (!/^3[23]\d{8,9}$/.test(n)) return null;
+  return /^[1-9]\d{8,14}$/.test(n) ? n : null;
+}
+// Ces liens ouvrent WhatsApp ou les SMS avec le texte déjà écrit. Sans numéro, on choisit le contact dans l'appli.
+export const liensEnvoi = (texte, numero = '') => ({
+  whatsapp: `https://wa.me/${numero}?text=${encodeURIComponent(texte)}`,
+  sms: `sms:${numero ? '+' + numero : ''}?&body=${encodeURIComponent(texte)}` // « ?& » marche sur iPhone et sur Android
+});
+
+// Dépenses additionnées jour après jour, du début de la période jusqu'à aujourd'hui.
+export function cumul(depenses, debut, fin, aujourdhui) {
+  const a = jourN(debut), total = Math.max(1, jourN(fin) - a), vu = Math.min(total, Math.max(1, jourN(aujourdhui) - a + 1)), points = []; let t = 0;
+  for (let i = 0; i < vu; i++) { const du = depenses.filter(x => jourN(x.date) - a === i).reduce((s, x) => s + x.montant, 0); t = Math.round((t + du) * 100) / 100; points.push({ i, du, total: t }); }
+  return { points, total };
+}
+
 // Une période terminée est réussie si le budget a tenu. Avec moins de 3 dépenses notées, on ne peut pas le savoir.
 export function bilan(depenses, vivre, debut, fin) {
   const d = depenses.filter(x => x.date >= debut && x.date < fin), reste = Math.round((vivre - d.reduce((t, x) => t + x.montant, 0)) * 100) / 100;
@@ -33,9 +59,9 @@ export function moisDernier(aujourdhui) {
 
 // L'explication de l'appli : affichée dans « Comment ça marche » et lue par la voix de l'appareil (environ 30 secondes).
 export const EXPLICATION = [
-  'Salut, moi c\'est Stocky ! Je retiens ce qu\'il y a chez toi.',
-  'Appuie sur plus quand tu as un produit, et sur moins quand il n\'y en a plus : il part dans tes courses.',
-  'Organise ton stock comme bon te semble : ajoute les aliments qui manquent et supprime ceux que tu n\'achètes jamais.',
-  'Pour aller plus vite, touche le micro et parle-moi. Dis par exemple : j\'ai pris deux thons, ou : j\'ai racheté six œufs.',
-  'Je te propose aussi des repas avec ce que tu as, et je t\'aide à suivre ton budget.'
+  'Salut, moi c\'est Stocky ! Je réunis ton stock, tes repas et ton budget.',
+  'Appuie sur plus quand tu as un produit, et sur moins quand il n\'y en a plus : il part dans tes courses.',
+  'Pour aller plus vite, touche le micro et dis par exemple : j\'ai pris deux thons.',
+  'Avec l\'interface Fun, les enfants participent : ils comptent ce qu\'il y a dans les placards et me le disent au micro, même sans savoir lire.',
+  'Je te propose des repas avec ce que tu as, et je t\'aide à suivre ton budget.'
 ];

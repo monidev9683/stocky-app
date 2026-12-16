@@ -15,3 +15,20 @@ test('budget tenu', () => {
   assert.equal(bilan([...d, { montant: 99, date: '2027-01-01' }], 100, '2026-12-01', '2027-01-01').reste, 40);
 });
 test('mois dernier', () => assert.deepEqual(moisDernier('2027-01-03'), { debut: '2026-12-01', fin: '2027-01-01' }));
+
+import { numeroInternational, liensEnvoi } from '../extras.js';
+test('numéros de téléphone', () => {
+  for (const [s, n] of [['0470 12 34 56', '32470123456'], ['+32 470/12.34.56', '32470123456'], ['+32 (0)470 12 34 56', '32470123456'], ['0032470123456', '32470123456'], ['06 12 34 56 78', '33612345678'], ['0470 12', null], ['bonjour', null]]) assert.equal(numeroInternational(s), n, s);
+});
+test('liens WhatsApp et SMS', () => {
+  const l = liensEnvoi('Pâtes & riz\n- Œufs', '32470123456');
+  assert.equal(new URL(l.whatsapp).searchParams.get('text'), 'Pâtes & riz\n- Œufs'); assert.ok(l.sms.startsWith('sms:+32470123456?&body=P%C3%A2tes%20%26%20riz%0A'));
+  assert.ok(liensEnvoi('x').whatsapp.startsWith('https://wa.me/?text='));
+});
+
+import { cumul, EXPLICATION, COULEURS, COULEURS_PRO } from '../extras.js';
+test('courbe des dépenses', () => {
+  const r = cumul([{ date: '2026-12-01', montant: 10 }, { date: '2026-12-03', montant: 5.5 }, { date: '2026-12-03', montant: 4.5 }], '2026-12-01', '2027-01-01', '2026-12-04');
+  assert.equal(r.total, 31); assert.deepEqual(r.points.map(p => p.total), [10, 10, 20, 20]);
+});
+test('présentation courte, palettes séparées', () => { assert.ok(EXPLICATION.join(' ').split(/\s+/).length <= 105); assert.ok(!Object.keys(COULEURS).some(k => k in COULEURS_PRO)); });

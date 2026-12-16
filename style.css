@@ -23,6 +23,7 @@ h1,h2,h3,p{margin:0}
 .bulle .choix{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .bulle .choix button{background:var(--sapin);color:#fff;border-radius:8px;padding:8px 12px;min-height:40px;text-align:left}
 .bulle .lien{padding:8px 0 0}
+.envoi .plein{flex:1;text-align:center;text-decoration:none}
 .lien{color:var(--cuivre);text-decoration:underline;text-underline-offset:3px;font-weight:600;padding:8px 0}
 .dire{grid-column:1/-1;display:flex;gap:8px}
 .dire input{flex:1;min-width:0;border:3px solid var(--encre);border-radius:12px;padding:11px 13px;background:var(--blanc)}
@@ -256,3 +257,52 @@ h3{font-size:1.02rem;font-weight:700}
 @media(max-width:420px){.ingredients li:has(button){flex-wrap:wrap}}
 .quantites{margin:0;padding-left:20px;display:grid;gap:4px}.quantites li::marker{color:var(--cuivre)}
 dialog h2:focus{outline:none}
+
+/* Graphique des dépenses */
+.courbe{background:var(--blanc);border-radius:14px;padding:14px 14px 12px;margin-top:12px;max-width:720px}.carre .courbe{border-radius:4px;border:1px solid var(--trait)}
+.courbe svg{display:block;width:100%;height:auto;touch-action:pan-y;margin-top:8px}.courbe text{font-size:11px;fill:var(--doux)}
+.courbe .grille{stroke:var(--trait);stroke-width:1}.courbe .reel{fill:none;stroke:var(--cuivre);stroke-width:2;stroke-linejoin:round}.courbe .prevu-l{fill:none;stroke:var(--doux);stroke-width:1.5;stroke-dasharray:5 4}
+.courbe circle{fill:var(--cuivre);stroke:var(--blanc);stroke-width:2}.courbe .fil{stroke:var(--doux);stroke-width:1}.courbe stop{stop-color:var(--cuivre);stop-opacity:.28}.courbe .f2{stop-opacity:.02}
+#lecture{font-weight:600;min-height:2.8em}.legende{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:.88rem;color:var(--doux)}.legende span{display:flex;align-items:center;gap:7px}.legende i{width:20px;border-top:3px solid var(--cuivre)}.legende .l2{border-top:2px dashed var(--doux)}
+.apropos{margin-top:4px}
+
+/* Le monde Carré : dégradés sombres et métal, loin des couleurs du style Fun */
+body.carre[data-couleur]{--haut-d:#3a3d42;--bas-d:#101113;--metal:#c9ad7c;--reflet:#f1e3c4;--grad:linear-gradient(155deg,var(--haut-d),var(--bas-d) 72%);--or:linear-gradient(90deg,var(--metal),var(--reflet) 45%,var(--metal));--creme:#f3f2ef;--blanc:#fff;--trait:#dcdad5;--doux:#5d5c59;--encre:#17181a;--sapin:#1d1f22;--cuivre:#7a5c2c}
+body.carre[data-couleur=nuit]{--haut-d:#24405f;--bas-d:#0a1626;--metal:#a9b8c8;--reflet:#eef3f8;--creme:#f0f2f5;--trait:#d6dbe1;--doux:#556070;--encre:#0f1b2b;--sapin:#14273e;--cuivre:#3f5d7d}
+body.carre[data-couleur=bordeaux]{--haut-d:#5e2433;--bas-d:#220b12;--metal:#d3a08c;--reflet:#f6ddd2;--creme:#f5f1ef;--trait:#e0d7d3;--doux:#665856;--encre:#241015;--sapin:#431722;--cuivre:#8c4a3a}
+body.carre[data-couleur=anglais]{--haut-d:#23483c;--bas-d:#091a15;--metal:#c2a866;--reflet:#f0e4bd;--creme:#f2f2ed;--trait:#d9dad1;--doux:#57605a;--encre:#0e1c17;--sapin:#16342b;--cuivre:#715b1f}
+body.carre[data-couleur=titane]{--haut-d:#59626d;--bas-d:#23282e;--metal:#d0d5da;--reflet:#fff;--creme:#f1f2f3;--trait:#d7dadd;--doux:#575e66;--encre:#1b1f24;--sapin:#333a42;--cuivre:#4c5a69}
+.carre .tete{background:var(--grad);padding-bottom:18px}.carre .tete::before{content:"";position:absolute;inset:auto 0 0;height:3px;background:var(--or)}
+.carre .haut>b{line-height:1.35;letter-spacing:.01em;font-size:1.4rem;background:var(--or);-webkit-background-clip:text;background-clip:text;color:transparent}
+.carre .pinceau i{background:linear-gradient(135deg,var(--reflet),var(--metal) 45%,var(--haut-d) 46%);border-color:var(--metal)}.carre .styles{border-color:#ffffff59}
+.carre .bas{background:var(--grad);box-shadow:inset 0 1px var(--metal)}.carre .bas button{font-weight:600;color:#ffffffd0}.carre .bas button[aria-current=page]{background:none;color:#fff;box-shadow:inset 0 -3px var(--metal)}
+.carre .bas span{background:var(--metal);color:#17181a}.carre .bas [aria-current] span{background:var(--metal)}
+.carre .plein,.carre main .plein{background:linear-gradient(180deg,var(--haut-d),var(--bas-d) 130%);color:#fff;font-weight:600}.carre .dire .plein{background:linear-gradient(100deg,var(--metal),var(--reflet) 50%,var(--metal));color:#17181a}
+.carre .lieux button[aria-pressed=true],.carre .qui button[aria-pressed=true]{background:linear-gradient(180deg,var(--haut-d),var(--bas-d) 130%)}
+.carre .carte{background:linear-gradient(115deg,#fff0 40%,#ffffff1c 50%,#fff0 60%),var(--grad);box-shadow:inset 0 0 0 1px var(--metal)}.carre .carte .reste{font-weight:600}.carre .carte.moins{background:linear-gradient(155deg,#8f2219,#3d0c08);box-shadow:none}
+.carre .carte .puce{background:linear-gradient(#17181a66 0 0) 50% 50%/100% 1.5px no-repeat,linear-gradient(#17181a66 0 0) 33% 50%/1.5px 100% no-repeat,linear-gradient(#17181a66 0 0) 67% 50%/1.5px 100% no-repeat,linear-gradient(120deg,var(--metal),var(--reflet) 50%,var(--metal))}
+.carre .jauge{background:var(--trait)}.carre .jauge:not(.moins) i{background:linear-gradient(90deg,var(--sapin),var(--cuivre))}.carre .trait{stroke-width:1.4}
+.carre dialog::backdrop{background:#0b0c0eb8}.carre .ingredients .manque{box-shadow:none}
+
+/* Carré : aucun arrondi, et l'écriture des documents d'entreprise */
+body.carre{--titre:Arial,"Helvetica Neue",Helvetica,"Liberation Sans",sans-serif;font-family:Arial,"Helvetica Neue",Helvetica,"Liberation Sans",sans-serif}
+.carre,.carre *,.carre *::before,.carre *::after{border-radius:0!important}
+.carre h2,.carre .haut>b,.carre .carte .reste,.carre .plein{font-weight:700;letter-spacing:0}
+.carre .haut>b{font-size:1.5rem;letter-spacing:-.01em}
+.carre .courbe .reel{stroke-linejoin:miter;stroke-width:2.5}
+.carre .rond svg{stroke-linecap:square}
+
+/* Boutons d'accueil, en haut du stock */
+.accueil{display:flex;gap:8px;margin-bottom:16px}.accueil button{flex:1;min-height:48px;padding:10px 8px;line-height:1.2}.second{border:2px solid var(--sapin);color:var(--sapin);background:var(--blanc);font-weight:700;border-radius:12px}
+
+/* La carte du budget en Carré : une carte en métal brossé, aux couleurs du thème */
+.ondes,.marque{display:none}
+.carre{--brosse:repeating-linear-gradient(90deg,#ffffff0d 0 1px,#0000 1px 2px,#0000000f 2px 3px,#0000 3px 5px)}
+.carre .tete,.carre .bas{background:var(--brosse),linear-gradient(115deg,var(--bas-d),var(--haut-d) 38%,color-mix(in srgb,var(--haut-d) 78%,var(--metal)) 50%,var(--haut-d) 60%,var(--bas-d))}
+.carre .carte:not(.moins){aspect-ratio:1.586;max-width:440px;width:100%;padding:22px 24px;min-height:0;color:#fff;background:var(--brosse),linear-gradient(118deg,var(--bas-d) 0,var(--haut-d) 24%,color-mix(in srgb,var(--haut-d) 58%,var(--metal)) 42%,var(--haut-d) 52%,var(--bas-d) 78%,color-mix(in srgb,var(--bas-d) 72%,var(--metal)));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--metal) 75%,#0000),inset 0 1px 0 1px #ffffff40,0 10px 22px #0000004d}
+.carre .carte .marque,.carre .carte .ondes{display:block;position:absolute}
+.carre .carte .marque{top:22px;right:24px;font:700 1.12rem/1 Arial,Helvetica,sans-serif;letter-spacing:.2em;margin-right:-.2em;background:var(--or);-webkit-background-clip:text;background-clip:text;color:transparent}
+.carre .carte .puce{top:26%;left:24px;width:50px;height:38px;box-shadow:0 0 0 1px #0006}
+.carre .carte .ondes{top:calc(26% + 5px);left:84px;width:28px;height:28px;fill:none;stroke:var(--metal);stroke-width:2}
+.carre .carte p{font-size:.95rem;text-shadow:0 1px 1px #0009}.carre .carte .reste{font-size:clamp(2.5rem,12vw,3.4rem);line-height:1.05;margin:0 0 2px;font-variant-numeric:tabular-nums;text-shadow:0 1px 0 #ffffff30,0 2px 3px #000a}
+.carre .compte-haut{align-items:start}

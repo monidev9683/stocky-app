@@ -15,15 +15,22 @@ const ING = {
   saucetomate: ['sauce tomate', /^(sauce tomate|concentre de tomate|tomates? (et oignons|pelees?|concassees?)|coulis|pulpe)/], tomates: ['tomates', /^tomates?(?! (et oignons|pelees?|concassees?))\b/, 2], oignon: ['oignons', /^(oignons?|echalotes?)\b/], ail: ['ail', /^(ail|gousses? d.?ail|tetes? d.?ail)\b/, 0],
   carottes: ['carottes', /^carottes?/, 2], courgettes: ['courgettes', /^courgettes?/], poireaux: ['poireaux', /^poireaux?/], navets: ['navets', /^navets?/], brocoli: ['brocoli', /^brocolis?/], choufleur: ['chou-fleur', /^chou.?fleur/], choux: ['choux', /^chou(x)? (de|rouge|blanc|vert)/],
   harverts: ['haricots verts', /haricots? verts?/], epinards: ['épinards', /^epinards?/], surgeles: ['légumes surgelés', /legumes surgeles/], poivron: ['poivron', /^poivrons?/], aubergine: ['aubergine', /^aubergines?/], champignons: ['champignons', /champignon/],
-  concombre: ['concombre', /^concombres?/], salade: ['salade', /^(salade|laitue|roquette|mache)/], mais: ['maïs', /^mais\b/], haricots: ['haricots en boîte', /^haricots?$|haricots? (blancs?|rouges?)|flageolets?/], poischiches: ['pois chiches', /pois chiches?/], lentilles: ['lentilles', /^lentilles?/],
-  olives: ['olives', /^olives?/], ratatouille: ['ratatouille', /^ratatouille/], soupe: ['soupe', /^soupe/], pizza: ['pizza', /^pizzas?/], pommes: ['pommes', /^pommes?\b(?! de terre)/, 2], bananes: ['bananes', /^bananes?/, 2]
+  concombre: ['concombre', /^concombres?/], potiron: ['potiron', /^(potirons?|potimarrons?|butternut|courges?)\b/], asperges: ['asperges', /^asperges?/], petitspois: ['petits pois', /petits? pois/],
+  salade: ['salade', /^(salade|laitue|roquette|mache)/], mais: ['maïs', /^mais\b/], haricots: ['haricots en boîte', /^haricots?$|haricots? (blancs?|rouges?)|flageolets?/], poischiches: ['pois chiches', /pois chiches?/], lentilles: ['lentilles', /^lentilles?/],
+  olives: ['olives', /^olives?/], ratatouille: ['ratatouille', /^ratatouille/], soupe: ['soupe', /^soupe/], pizza: ['pizza', /^pizzas?/], pommes: ['pommes', /^pommes?\b(?! de terre)/, 2], bananes: ['bananes', /^bananes?/, 2], citron: ['citron', /^citrons?\b/],
+  rizrond: ['riz à risotto', /^riz\b.*(risotto|arborio|carnaroli|rond)|^(arborio|carnaroli)/], parmesan: ['parmesan', /^(parmesan|grana|pecorino)/, 0], mozzarella: ['mozzarella', /^mozzarella/],
+  saumon: ['saumon', /saumon/], crevettes: ['crevettes', /crevettes|scampis?/], bouillon: ['bouillon', /bouillon/, 0]
 };
 const LEGUME = 'brocoli|harverts|carottes|courgettes|choufleur|epinards|surgeles|poireaux|choux|poivron|champignons|navets|ratatouille';
 ING.legume = ['un légume', null];
+// Produits précis : si l'enfant accepte le riz, il accepte aussi le riz à risotto.
+const COMME = { rizrond: 'riz', parmesan: 'fromage', mozzarella: 'fromage', saumon: 'poisson', crevettes: 'fruitsdemer' };
 
 // Quantités : pour 4 personnes. Elles sont écrites pour la lecture, le stock ne les calcule pas.
 // « a|b » : l'un ou l'autre. « ? » à la fin : facultatif. « * » à la fin : mixé dans la sauce, donc invisible.
 const R = (nom, dessin, temps, ing, etapes, epices, quantites) => ({ id: norm(nom).replace(/[^a-z0-9]+/g, '-'), nom, dessin, temps, ing: ing.split(' '), etapes, epices, quantites });
+// Tous les risottos ont la même base. « avant » : ce qu'on cuit à part. « fin » : ce qu'on ajoute au riz cuit.
+const RISOTTO = (nom, dessin, temps, ing, fin, avant, epices, quantites) => R(nom, dessin, temps, ing, `${avant} Compte 75 g de riz rond et 25 cl de bouillon chaud par personne. Ne rince pas le riz. Fais-le revenir 2 minutes dans un peu d'huile${ing.includes('oignon') ? ", avec l'oignon haché" : ''}. ${ing.includes('saucetomate') ? 'Ajoute la sauce tomate ou les tomates en dés. ' : ''}Verse le bouillon louche par louche, en remuant, pendant environ 18 minutes : attends qu'il soit absorbé avant d'en remettre. ${fin}`.trim(), epices, `300 g de riz rond, 1 litre de bouillon, ${quantites}`);
 export const RECETTES = [
   R('Pâtes bolo aux légumes cachés', '🍝', 45, 'pates hache|bolo saucetomate carottes|courgettes|surgeles|poivron* fromage?',
     "Cuis les légumes 15 à 20 minutes, jusqu'à ce qu'ils soient tendres. Mixe-les avec la sauce tomate pour qu'elle soit bien lisse. Cuis la viande 8 à 10 minutes avec l'ail, du sel et du poivre. Ajoute la sauce et l'origan, puis laisse mijoter 10 minutes. Goûte, resale si besoin et sers sur les pâtes.",
@@ -213,6 +220,32 @@ export const RECETTES = [
     "Ajoute un peu d'origan sur la pizza. Cuis-la comme indiqué sur l'emballage. Prépare les crudités avec une vinaigrette.",
     "origan, vinaigrette",
     "2 grandes pizzas, 500 g de crudités, 3 cuillères à soupe de vinaigrette"),
+  RISOTTO('Risotto au parmesan', '🍚', 30, 'rizrond|riz parmesan|fromage oignon? beurre? bouillon?', "Hors du feu, ajoute le parmesan et une noix de beurre. Couvre 2 minutes et sers tout de suite.", "", "sel, poivre", "100 g de parmesan, 1 oignon, 20 g de beurre"),
+  RISOTTO('Risotto aux champignons', '🍄', 35, 'rizrond|riz champignons parmesan|fromage oignon? beurre? bouillon?', "Hors du feu, ajoute les champignons, le parmesan et une noix de beurre.", "Fais dorer les champignons à part (100 g par personne) et garde-les de côté.", "sel, poivre, persil, ail", "400 g de champignons, 80 g de parmesan, 1 oignon, 20 g de beurre"),
+  RISOTTO('Risotto courgette et citron', '🍋', 35, 'rizrond|riz courgettes parmesan|fromage citron? oignon? bouillon?', "Hors du feu, ajoute les courgettes, le parmesan et un peu de jus de citron.", "Fais dorer les courgettes en petits dés (une demi par personne) et garde-les de côté.", "sel, poivre, basilic", "2 courgettes, 80 g de parmesan, 1 demi-citron, 1 oignon"),
+  RISOTTO('Risotto au potiron', '🍚', 45, 'rizrond|riz potiron parmesan|fromage oignon? beurre? bouillon?', "Hors du feu, ajoute le potiron, le parmesan et une noix de beurre.", "Cuis le potiron en dés dans un peu d'eau (150 g par personne), puis écrase-le à la fourchette.", "sel, poivre, muscade", "600 g de potiron, 80 g de parmesan, 1 oignon, 20 g de beurre"),
+  RISOTTO('Risotto asperges et petits pois', '🌿', 35, 'rizrond|riz asperges petitspois parmesan|fromage oignon? bouillon?', "Hors du feu, ajoute les légumes et le parmesan.", "Cuis les asperges en tronçons et les petits pois 5 minutes à l'eau (100 g de légumes par personne).", "sel, poivre, menthe ou basilic", "400 g d'asperges et de petits pois, 80 g de parmesan, 1 oignon"),
+  RISOTTO('Risotto tomate et mozzarella', '🍅', 35, 'rizrond|riz saucetomate|tomates mozzarella|fromage oignon? bouillon?', "Hors du feu, ajoute la mozzarella en dés (30 g par personne) et laisse-la fondre.", "", "sel, poivre, basilic, ail", "300 g de sauce tomate, 125 g de mozzarella, 1 oignon"),
+  RISOTTO('Risotto poulet et poireaux', '🍗', 40, 'rizrond|riz poulet poireaux parmesan|fromage creme? bouillon?', "Ajoute le poulet et les poireaux, réchauffe bien, puis mélange le parmesan hors du feu.", "Cuis le poulet en petits morceaux jusqu'au cœur (100 g par personne) et garde-le de côté. Fais fondre les poireaux émincés 10 minutes.", "sel, poivre, thym", "400 g de poulet, 2 poireaux, 60 g de parmesan"),
+  RISOTTO('Risotto lardons et petits pois', '🥓', 35, 'rizrond|riz lardons petitspois parmesan|fromage oignon? bouillon?', "Ajoute les lardons et les petits pois, réchauffe bien, puis mélange le parmesan hors du feu.", "Fais dorer les lardons (50 g par personne) et garde-les de côté. Cuis les petits pois 5 minutes à l'eau.", "poivre, persil", "200 g de lardons, 300 g de petits pois, 60 g de parmesan, 1 oignon"),
+  RISOTTO('Risotto aux crevettes', '🦐', 35, 'rizrond|riz crevettes|fruitsdemer oignon? citron? creme? bouillon?', "Ajoute les crevettes, réchauffe bien et termine avec un peu de jus de citron.", "Cuis les crevettes à la poêle jusqu'à ce qu'elles soient roses et fermes (100 g par personne), puis garde-les de côté.", "sel, poivre, ail, persil", "400 g de crevettes, 1 oignon, 1 demi-citron"),
+  RISOTTO('Risotto saumon et épinards', '🐟', 35, 'rizrond|riz saumon epinards creme? citron? bouillon?', "Ajoute le saumon émietté et les épinards, puis réchauffe bien.", "Cuis le saumon à cœur à la poêle (100 g par personne) et garde-le de côté. Fais fondre les épinards et égoutte-les bien.", "sel, poivre, aneth", "400 g de saumon, 400 g d'épinards, 10 cl de crème"),
+  // Tout cuit ensemble, dans un seul plat ou une seule casserole.
+  R('Plaque de légumes rôtis', '🥕', 50, 'carottes|courgettes|poivron|brocoli|choufleur|aubergine|champignons|potiron|poireaux pdt? oignon? tomates?', "Prends tous les légumes qui restent dans ton frigo. Coupe-les en morceaux, les plus durs en plus petit, et l'oignon en quatre. Étale-les sur une plaque, sans les empiler. Ajoute un filet d'huile, du sel, du poivre et les épices que tu aimes. Cuis 35 à 40 minutes à 200 °C, en remuant à mi-cuisson.", "sel, poivre, paprika, herbes de Provence, ou ce que tu aimes", "1,2 kg de légumes variés, 1 oignon, 4 cuillères à soupe d'huile d'olive"),
+  R('Plaque vide-frigo au poulet', '🍗', 60, 'poulet carottes|courgettes|poivron|brocoli|choufleur|champignons|potiron|poireaux pdt? oignon? tomates?', "Coupe tous tes légumes en morceaux, les pommes de terre en plus petit et l'oignon en quatre. Étale-les sur une plaque. Pose les cuisses de poulet au milieu. Ajoute un filet d'huile, du sel, du poivre et les épices que tu aimes. Cuis 45 minutes à 200 °C, en remuant les légumes à mi-cuisson. Vérifie que le poulet est cuit au cœur, sinon prolonge.", "sel, poivre, paprika, herbes de Provence, ail", "4 cuisses de poulet, 600 g de pommes de terre, 800 g de légumes variés, 1 oignon, 4 cuillères à soupe d'huile d'olive"),
+  R('Poulet, pommes de terre et carottes au four', '🍗', 60, 'poulet pdt carottes oignon?', "Coupe les pommes de terre et les carottes en petits morceaux. Mélange tout dans un grand plat avec de l'huile, du sel et des herbes. Pose le poulet dessus. Cuis 50 minutes à 200 °C et vérifie que le poulet est cuit au cœur.", "sel, poivre, thym, ail", "600 g de poulet, 800 g de pommes de terre, 4 carottes, 1 oignon, 3 cuillères à soupe d'huile"),
+  R('Pâtes tout-en-un à la tomate', '🍝', 20, 'pates saucetomate oignon? epinards|courgettes? fromage?', "Mets tout dans une grande casserole, sauf le fromage : 100 g de pâtes et 25 cl d'eau par personne, avec la sauce. Cuis à petits bouillons environ 12 minutes, en remuant souvent. Ajoute un peu d'eau si ça accroche. Termine avec le fromage.", "sel, poivre, basilic, ail", "400 g de pâtes, 1 litre d'eau, 400 g de sauce tomate, 1 oignon, 60 g de fromage"),
+  R('Riz au poulet dans une seule casserole', '🍛', 40, 'riz poulet petitspois|carottes|poivron oignon? bouillon?', "Fais dorer le poulet en petits morceaux. Ajoute le riz, les légumes et deux fois le volume du riz en bouillon. Couvre et cuis 20 minutes à feu doux. Vérifie que le poulet est cuit au cœur.", "sel, poivre, curry ou paprika", "300 g de riz, 500 g de poulet, 300 g de légumes, 70 cl de bouillon, 1 oignon"),
+  R('Saucisses, pommes de terre et poivrons au four', '🌭', 50, 'saucisses pdt poivron|courgettes|carottes oignon?', "Coupe les légumes en petits morceaux. Mélange tout dans un grand plat avec de l'huile. Cuis 40 minutes à 200 °C, en remuant à mi-cuisson. Vérifie que les saucisses sont cuites au cœur.", "poivre, paprika, herbes de Provence", "4 à 8 saucisses selon leur taille, 800 g de pommes de terre, 2 poivrons, 1 oignon, 3 cuillères à soupe d'huile"),
+  R('Poisson, courgettes et tomates au four', '🐟', 35, 'poisson courgettes tomates citron? olives?', "Coupe les légumes en fines rondelles dans un grand plat, avec de l'huile. Cuis 15 minutes à 200 °C. Pose le poisson dessus et remets 12 à 15 minutes, jusqu'à ce qu'il se détache facilement.", "sel, poivre, herbes de Provence, citron", "600 g de poisson, 3 courgettes, 4 tomates, 3 cuillères à soupe d'huile d'olive"),
+  R('Gratin de pâtes sans précuisson', '🧀', 50, 'pates saucetomate fromage jambon|thon?', "Mets les pâtes crues dans un grand plat avec la sauce tomate. Couvre d'eau juste à hauteur, sale et mélange. Couvre le plat et cuis 30 minutes à 200 °C. Mélange, ajoute le fromage et remets 10 minutes sans couvrir.", "sel, poivre, origan", "400 g de pâtes, 600 g de sauce tomate, 150 g de fromage râpé, 4 tranches de jambon"),
+  R('Chili et riz dans une seule casserole', '🌶️', 40, 'hache haricots saucetomate riz mais? oignon?', "Cuis bien la viande. Ajoute la sauce tomate, le riz cru, du cumin et deux fois le volume du riz en eau. Couvre et cuis 18 minutes à feu doux. Ajoute les haricots et réchauffe 5 minutes.", "sel, poivre, cumin, paprika, ail", "400 g de viande hachée, 250 g de riz, 400 g de sauce tomate, 400 g de haricots rouges, 1 oignon"),
+  R('Lentilles, saucisses et carottes', '🍲', 45, 'lentilles saucisses carottes oignon? bouillon?', "Fais dorer les saucisses en rondelles. Ajoute les carottes en dés, les lentilles sèches et trois fois leur volume d'eau. Cuis 30 minutes à petits bouillons. Avec des lentilles en boîte, cuis d'abord les carottes et ajoute les lentilles à la fin.", "poivre, laurier, moutarde", "300 g de lentilles sèches, 4 à 8 saucisses selon leur taille, 4 carottes, 1 oignon"),
+  // Batch cooking : on cuisine une fois pour plusieurs repas.
+  R('Batch cooking : une sauce bolo, trois repas', '🍝', 75, 'hache saucetomate carottes pates pdt haricots riz oignon? fromage?', "Pour 4 personnes : fais cuire 1,2 kg de viande hachée avec l'oignon et les carottes râpées. Ajoute la sauce tomate et laisse mijoter 30 minutes. Partage en trois boîtes. Laisse tiédir, puis range au frigo dans les deux heures. Repas 1 : la sauce sur des pâtes. Repas 2, le lendemain : un hachis avec de la purée, doré au four. Repas 3, au congélateur : ajoute des haricots et du cumin, et sers en chili avec du riz.", "sel, poivre, origan, ail, cumin pour le chili", "1,2 kg de viande hachée, 1,2 kg de sauce tomate, 4 carottes, 2 oignons, 400 g de pâtes, 1 kg de pommes de terre, 400 g de haricots rouges, 300 g de riz"),
+  R('Batch cooking : le poulet rôti, trois repas', '🍗', 90, 'poulet pdt carottes semoule pain salade|tomates oignon? bouillon?', "Pour 4 personnes : cuis au four environ 2 kg de poulet, des pommes de terre et des carottes, à 200 °C. Vérifie que le poulet est cuit au cœur. Détache la viande qui reste. Laisse tiédir, puis range au frigo dans les deux heures. Repas 1 : poulet et légumes du four. Repas 2, le lendemain : semoule, poulet bien réchauffé et carottes. Repas 3, au plus tard le surlendemain : sandwichs au poulet et crudités.", "sel, poivre, thym, paprika, ail", "2 kg de poulet, 1 kg de pommes de terre, 8 carottes, 300 g de semoule, 8 tranches de pain, 1 salade"),
+  R('Batch cooking : les légumes rôtis, trois repas', '🍆', 70, 'courgettes poivron oignon pates oeufs semoule fromage poischiches?', "Pour 4 personnes : coupe 2 kg de légumes en morceaux. Cuis-les 40 minutes à 200 °C avec de l'huile et des herbes. Partage en trois boîtes. Laisse tiédir, puis range au frigo dans les deux heures. Repas 1 : légumes et semoule. Repas 2, le lendemain : mixe les légumes en sauce pour des pâtes. Repas 3, au plus tard le surlendemain : omelette aux légumes et au fromage.", "sel, poivre, herbes de Provence, ail", "2 kg de légumes, 300 g de semoule, 400 g de pâtes, 8 œufs, 150 g de fromage"),
+  R('Batch cooking : les boulettes, trois repas', '🍖', 75, 'hache saucetomate oeufs pain frites|pdt semoule pates harverts|haricots|carottes', "Pour 4 personnes : mélange 1,2 kg de viande hachée, 2 œufs et du pain émietté. Forme des boulettes et cuis-les 20 minutes au four à 200 °C, à cœur. Partage en trois boîtes. Laisse tiédir, puis range au frigo dans les deux heures. Repas 1 : boulettes, frites et légumes. Repas 2, le lendemain : boulettes à la sauce tomate et semoule. Repas 3, au congélateur : boulettes à la sauce tomate sur des pâtes.", "sel, poivre, paprika, ail, persil", "1,2 kg de viande hachée, 2 œufs, 2 tranches de pain, 800 g de sauce tomate, 800 g de frites, 300 g de semoule, 400 g de pâtes, 500 g de légumes"),
   R('Crêpes', '🥞', 30, 'farine oeufs lait sucre?',
     "Mélange la farine, le sucre et le sel. Ajoute les œufs, puis le lait petit à petit pour éviter les grumeaux, et un peu de vanille. Laisse reposer 30 minutes si tu as le temps. Cuis de fines crêpes dans une poêle chaude et beurrée, environ 1 minute de chaque côté.",
     "une pincée de sel, vanille",
@@ -236,11 +269,16 @@ export const RECETTES = [
 ];
 const DOUCEURS = ['crepes', 'pain-perdu', 'gateau-au-yaourt', 'compote-de-pommes-maison', 'pommes-au-four'];
 export const estDouceur = r => DOUCEURS.includes(r.id);
+const UN_PLAT = ['plaque-de-legumes-rotis', 'plaque-vide-frigo-au-poulet', 'poulet-pommes-de-terre-et-carottes-au-four', 'pates-tout-en-un-a-la-tomate', 'riz-au-poulet-dans-une-seule-casserole', 'saucisses-pommes-de-terre-et-poivrons-au-four', 'poisson-courgettes-et-tomates-au-four', 'gratin-de-pates-sans-precuisson', 'chili-et-riz-dans-une-seule-casserole', 'lentilles-saucisses-et-carottes'];
+export const estBatch = r => r.id.startsWith('batch-cooking');
 // Types de repas : nom affiché et recettes concernées. Les desserts ne sont pas proposés comme repas.
 export const GENRES = {
-  '': ['Tout', r => !estDouceur(r)],
+  '': ['Tout', r => !estDouceur(r) && !estBatch(r)], // une session de batch cooking n'est pas une idée pour ce soir
+  unplat: ['Tout-en-un', r => UN_PLAT.includes(r.id)],
+  batch: ['Batch cooking', estBatch],
   vite: ['Vite fait', r => !estDouceur(r) && r.temps <= 20],
-  four: ['Au four ou mijoté', r => !estDouceur(r) && /\bfour\b|mijot|gratin|stoemp|hachis/i.test(`${r.nom} ${r.etapes}`)],
+  risotto: ['Risottos', r => /risotto/i.test(r.nom)],
+  four: ['Au four ou mijoté', r => !estDouceur(r) && !estBatch(r) && /\bfour\b|mijot|gratin|stoemp|hachis/i.test(`${r.nom} ${r.etapes}`)],
   leger: ['Salades et soupes', r => /salade de|soupe|tartine|omelette|ratatouille/i.test(r.nom)],
   douceur: ['Goûter et dessert', estDouceur],
   perso: ['Mes repas', r => !!r.perso]
@@ -248,9 +286,9 @@ export const GENRES = {
 
 const VIANDES = ['jambon', 'lardons', 'poulet', 'hache', 'saucisses', 'boudins', 'agneau', 'porc', 'pita', 'bolo', 'panes'];
 const GROUPES = {
-  feculent: ['pates', 'nouilles', 'riz', 'semoule', 'pdt', 'frites', 'croquettes', 'pain', 'farine', 'pizza'],
-  proteine: [...VIANDES, 'poisson', 'poissonpane', 'thon', 'sardines', 'fruitsdemer', 'oeufs', 'lentilles', 'poischiches'],
-  legume: [...LEGUME.split('|'), 'tomates', 'saucetomate', 'concombre', 'salade', 'mais', 'haricots', 'aubergine', 'soupe', 'oignon'],
+  feculent: ['pates', 'nouilles', 'riz', 'rizrond', 'semoule', 'pdt', 'frites', 'croquettes', 'pain', 'farine', 'pizza'],
+  proteine: [...VIANDES, 'poisson', 'poissonpane', 'thon', 'sardines', 'fruitsdemer', 'saumon', 'crevettes', 'oeufs', 'lentilles', 'poischiches'],
+  legume: [...LEGUME.split('|'), 'tomates', 'saucetomate', 'concombre', 'salade', 'mais', 'haricots', 'aubergine', 'potiron', 'asperges', 'petitspois', 'soupe', 'oignon'],
   fruit: ['compote', 'pommes', 'bananes']
 };
 const A_COTE = ['harverts', 'haricots', 'compote', 'mais', 'carottes', 'brocoli', 'epinards', 'choufleur', 'courgettes', 'tomates', 'concombre', 'pommes', 'bananes'];
@@ -259,13 +297,13 @@ const A_COTE = ['harverts', 'haricots', 'compote', 'mais', 'carottes', 'brocoli'
 export const ALIMENTS = [
   ['Féculents', { frites: 'Frites', croquettes: 'Croquettes', pates: 'Pâtes', nouilles: 'Nouilles', riz: 'Riz', semoule: 'Semoule', pain: 'Pain', pdt: 'Pommes de terre et purée' }],
   ['Viandes, poissons, œufs', { hache: 'Viande hachée', bolo: 'Sauce bolo', poulet: 'Poulet', panes: 'Nuggets, cordons bleus', saucisses: 'Saucisses', jambon: 'Jambon', lardons: 'Lardons', porc: 'Brochettes, porc', pita: 'Viande de pita', boudins: 'Boudin', agneau: 'Agneau', poissonpane: 'Poisson pané', poisson: 'Poisson', thon: 'Thon', sardines: 'Sardines', fruitsdemer: 'Fruits de mer', oeufs: 'Œufs' }],
-  ['Légumes et fruits', { harverts: 'Haricots verts', haricots: 'Haricots blancs ou rouges', mais: 'Maïs', carottes: 'Carottes', brocoli: 'Brocoli', epinards: 'Épinards', choufleur: 'Chou-fleur', courgettes: 'Courgettes', tomates: 'Tomates', concombre: 'Concombre', salade: 'Salade', poischiches: 'Pois chiches', lentilles: 'Lentilles', poireaux: 'Poireaux', navets: 'Navets', choux: 'Choux', champignons: 'Champignons', poivron: 'Poivron', oignon: 'Oignons', ratatouille: 'Ratatouille', soupe: 'Soupe', olives: 'Olives', compote: 'Compote', pommes: 'Pommes', bananes: 'Bananes' }],
+  ['Légumes et fruits', { harverts: 'Haricots verts', haricots: 'Haricots blancs ou rouges', mais: 'Maïs', carottes: 'Carottes', brocoli: 'Brocoli', epinards: 'Épinards', choufleur: 'Chou-fleur', courgettes: 'Courgettes', tomates: 'Tomates', concombre: 'Concombre', salade: 'Salade', poischiches: 'Pois chiches', lentilles: 'Lentilles', poireaux: 'Poireaux', navets: 'Navets', choux: 'Choux', champignons: 'Champignons', petitspois: 'Petits pois', potiron: 'Potiron', asperges: 'Asperges', poivron: 'Poivron', oignon: 'Oignons', ratatouille: 'Ratatouille', soupe: 'Soupe', olives: 'Olives', compote: 'Compote', pommes: 'Pommes', bananes: 'Bananes' }],
   ['Le reste', { saucetomate: 'Sauce tomate', fromage: 'Fromage', creme: 'Crème', pizza: 'Pizza' }]
 ];
 const CHOIX = Object.assign({}, ...ALIMENTS.map(([, o]) => o));
 export const PASSE_DEPART = ['frites', 'croquettes', 'pates', 'nouilles', 'riz', 'pain', 'hache', 'bolo', 'poulet', 'panes', 'saucisses', 'jambon', 'lardons', 'poissonpane', 'oeufs', 'harverts', 'haricots', 'compote', 'pommes', 'bananes', 'saucetomate', 'fromage', 'creme', 'pizza'];
 
-const convient = (p, cle) => { const n = norm(p.nom); return ING[cle][1].test(n) && (cle === 'soupe' ? !/bouillon/.test(n) : !PLAT_FAIT.test(n)); };
+const convient = (p, cle) => { const n = norm(p.nom); return ING[cle][1].test(n) && (cle === 'bouillon' || (cle === 'soupe' ? !/bouillon/.test(n) : !PLAT_FAIT.test(n))); };
 const defaut = (p, cle) => {
   const n = ING[cle]?.[2] ?? 1;
   const v = n === 0 ? 0 : p.unite === 'g' ? 300 : p.unite === 'kg' || /^paquets?$/.test(p.unite) ? .5 : n;
@@ -279,14 +317,15 @@ export function analyser(recette, produits, passe = null) {
     let cles = brutes, refuse = false;
     if (passe && !recette.perso && !cache) {
       // À l'enfant difficile, on sert un légume ou un fruit qu'il accepte à la place du légume prévu.
-      cles = (tousLegumes ? A_COTE : brutes).filter(c => passe.includes(c) || !(c in CHOIX) || (c === 'pdt' && brutes.includes('frites') && passe.includes('frites')));
+      cles = (tousLegumes ? A_COTE : brutes).filter(c => passe.includes(COMME[c] || c) || !((COMME[c] || c) in CHOIX) || (c === 'pdt' && brutes.includes('frites') && passe.includes('frites')));
       if (!cles.length) { refuse = true; cles = brutes; }
     }
     let nom, candidats;
     if (recette.perso) { const r = chercher(x, produits); nom = x; candidats = (r.sur ? [r.sur] : r.choix).map(p => ({ p, cle: null })); }
     else { nom = tousLegumes ? (passe ? cles.slice(0, 3).map(c => ING[c][0]).join(' ou ') : 'un légume') : cles.slice(0, 3).map(c => ING[c][0]).join(' ou '); candidats = cles.flatMap(c => produits.filter(p => convient(p, c)).map(p => ({ p, cle: c }))); }
     if (!recette.perso && cles.includes('fromage')) candidats.sort((a, b) => /rape|gruyere|emmental|parmesan/.test(norm(b.p.nom)) - /rape|gruyere|emmental|parmesan/.test(norm(a.p.nom)));
-    const la = candidats.find(c => c.p.q > 0), inconnu = candidats.find(c => c.p.q == null), c = la || inconnu || candidats[0];
+    const la = candidats.find(c => c.p.q > 0), inconnu = candidats.find(c => c.p.q == null), c = la || inconnu || candidats.find(x => !COMME[cles[0]] || x.cle === cles[0]); // à racheter : le riz à risotto, pas le riz ordinaire
+   
     return { nom, facultatif, refuse, cache, cle: c?.cle || cles[0], cles, etat: la ? 'ok' : inconnu ? 'compter' : 'manque', produit: c?.p || null, q: la && !facultatif ? defaut(la.p, la.cle) : 0,
       aAcheter: recette.perso ? x : tousLegumes && !passe ? 'Légumes surgelés' : ING[cles[0]][0] };
   }).filter(l => !(l.refuse && l.facultatif));

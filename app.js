@@ -3,7 +3,7 @@ import { listePdf } from './pdf.js';
 import { lireTicket, deviner, cleTicket } from './ticket.js';
 import { listeDeDepart, manquants } from './base.js';
 import { RECETTES, GENRES, ALIMENTS, PASSE_DEPART, analyser, proposer, equilibre } from './repas.js';
-import { COULEURS, joursAvant, direDate, aSurveiller, texteListe, bilan, moisDernier, EXPLICATION } from './extras.js';
+import { COULEURS, COULEURS_PRO, EXPLICATION, cumul, joursAvant, direDate, aSurveiller, texteListe, numeroInternational, liensEnvoi, bilan, moisDernier } from './extras.js';
 import { image } from './icones.js';
 
 const CLE = 'stocky-v1';
@@ -75,17 +75,19 @@ let db, vue = 'stock', lieu = 'Tout', filtre = '', attente = [];
 const passe = [];
 let style = 'fun';
 try { if (localStorage.getItem('stocky-style') === 'carre') style = 'carre'; } catch { /* le style par défaut suffit */ }
-let couleur = 'epicerie';
-try { const c = localStorage.getItem('stocky-couleur'); if (c in COULEURS) couleur = c; } catch { /* couleur par défaut */ }
+// Chaque style garde sa propre couleur : on passe d'un monde à l'autre sans mélanger les palettes.
+const couleurs = { fun: 'epicerie', carre: 'graphite' }, CLE_COULEUR = { fun: 'stocky-couleur', carre: 'stocky-couleur-pro' }, palette = () => style === 'carre' ? COULEURS_PRO : COULEURS;
+try { const f = localStorage.getItem(CLE_COULEUR.fun), c = localStorage.getItem(CLE_COULEUR.carre); if (f in COULEURS) couleurs.fun = f; if (c in COULEURS_PRO) couleurs.carre = c; } catch { /* couleurs par défaut */ }
 function colorer(c) {
-  couleur = c; c === 'epicerie' ? delete document.body.dataset.couleur : document.body.dataset.couleur = c;
-  $('meta[name=theme-color]').content = COULEURS[c][1];
-  try { localStorage.setItem('stocky-couleur', c); } catch { /* non enregistré */ }
+  couleurs[style] = c; c === 'epicerie' ? delete document.body.dataset.couleur : document.body.dataset.couleur = c;
+  $('meta[name=theme-color]').content = palette()[c][1];
+  try { localStorage.setItem(CLE_COULEUR[style], c); } catch { /* non enregistré */ }
 }
 function habiller(s) {
   style = s; document.body.classList.toggle('carre', s === 'carre');
   for (const b of document.querySelectorAll('[data-style]')) b.setAttribute('aria-pressed', b.dataset.style === s);
   try { localStorage.setItem('stocky-style', s); } catch { /* non enregistré */ }
+  colorer(couleurs[s]);
 }
 try { const s = localStorage.getItem(CLE); db = valider(s ? JSON.parse(s) : { produits: listeDeDepart() }); } catch { db = valider({ produits: listeDeDepart() }); }
 const aCompter = () => db.produits.length > 0 && db.produits.every(p => p.q == null); // rien n'a encore été compté
@@ -173,6 +175,17 @@ function humeur(hop) {
 }
 
 /* ---------- Stocky parle ---------- */
+let aVoix = false; // si on lui parle au micro en style Fun, Stocky répond à voix haute
+function voixFr() { const note = v => (/^fr.BE/i.test(v.lang) ? 1 : 0) + (/natural|premium|enhanced|google|neural/i.test(v.name) ? 3 : 0); return speechSynthesis.getVoices().filter(v => /^fr/i.test(v.lang)).sort((x, y) => note(y) - note(x))[0]; }
+function repondre(texte) { if (!VOIX) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(texte), v = voixFr(); u.lang = v?.lang.replace('_', '-') || 'fr-FR'; if (v) u.voice = v; speechSynthesis.speak(u); }
+/* ---------- installer l'appli ---------- */
+let invite = null; const installee = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); invite = e; });
+async function installer() {
+  if (invite) { const i = invite; invite = null; i.prompt(); await i.userChoice; return; }
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  ouvrir(`<h2>Mettre Stocky sur ton écran</h2><form><ol class="etapes">${(ios ? ['Ouvre cette page dans Safari.', 'Touche le bouton Partager, le carré avec une flèche vers le haut.', 'Choisis « Sur l\'écran d\'accueil », puis « Ajouter ».'] : ['Ouvre le menu du navigateur, les trois points.', 'Choisis « Installer l\'application » ou « Ajouter à l\'écran d\'accueil ».', 'Confirme.']).map(x => `<li>${x}</li>`).join('')}</ol><p>L'icône Stocky apparaît avec tes autres applis.</p><button type="button" class="plein" data-fermer>Compris</button></form>`, () => {});
+}
 function dire(texte, { lignes = [], annulable = false } = {}) {
   let h = `<p>${esc(texte)}</p>`;
   if (lignes.length) h += `<ul>${lignes.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
@@ -180,6 +193,7 @@ function dire(texte, { lignes = [], annulable = false } = {}) {
   if (a) h += `<p>${esc(a.question)}</p><div class="choix">${a.reponses.map((r, i) => `<button data-rep="${i}">${esc(r.texte)}</button>`).join('')}</div>`;
   if (annulable) h += '<button class="lien" data-annuler>Annuler</button>';
   $('#bulle').innerHTML = h; humeur(true);
+  if (aVoix && style === 'fun') repondre([texte, ...lignes, a ? a.question : ''].filter(Boolean).map(x => x.replace(/\.$/, '')).join('. ')); // si on lui parle, Stocky répond à voix haute
 }
 function appliquer(p, faire, q) {
   const n = versUnite(q, p);
@@ -241,10 +255,12 @@ function vueStock() {
   const f = norm(filtre.trim()), l = db.produits.filter(p => (lieu === 'Tout' || p.lieu === lieu) && (!f || norm(p.nom + ' ' + p.rayon).includes(f)));
   const rayons = new Map(); for (const p of l) rayons.set(p.rayon, [...(rayons.get(p.rayon) || []), p]);
   const debut = aCompter() ? `<div class="vide debut"><h2>Organise ton stock comme bon te semble</h2><p>Cette liste est un point de départ. Appuie sur + pour ce que tu as, et sur − s'il n'y en a plus : le produit ira dans tes courses. Ajoute les aliments qui manquent, et touche un produit pour le modifier ou le supprimer.</p>${Reco ? '<p><b>Tu peux aussi parler.</b> Touche le micro en haut et dis par exemple « il me reste 6 œufs ».</p>' : ''}<div class="rang">${VOIX ? '<button class="plein" data-act="ecouter">Écouter l\'explication</button>' : '<button class="plein" data-act="aide">Comment ça marche</button>'}<button class="lien" data-act="import">Importer une sauvegarde</button><button class="lien" data-act="exemple">Voir un exemple rempli</button></div></div>` : '';
-  return debut + bandeauDates() + `<div class="lieux">${['Tout', ...LIEUX].map(x => `<button data-lieu="${x}" aria-pressed="${x === lieu}">${x}</button>`).join('')}</div>
+  // Tout en haut : la première chose qu'on voit.
+  const accueil = `<div class="accueil">${installee() ? '' : '<button class="plein" data-act="installer">Installer l\'appli</button>'}<button class="second" data-act="aide">Comment ça marche</button></div>`;
+  return accueil + debut + bandeauDates() + `<div class="lieux">${['Tout', ...LIEUX].map(x => `<button data-lieu="${x}" aria-pressed="${x === lieu}">${x}</button>`).join('')}</div>
     <div class="outils"><input id="filtre" type="search" placeholder="Chercher un produit" aria-label="Chercher un produit" value="${esc(filtre)}"><button class="plein" data-act="ajout">Ajouter</button></div>
     <div id="rayons">${[...rayons].map(([r, ps]) => `<section><h2>${esc(r)}</h2><div class="etagere">${ps.map(tuile).join('')}</div></section>`).join('') || '<div class="vide"><p>Aucun produit ne correspond.</p></div>'}</div>
-    <div class="rang"><button class="lien" data-act="aide">Comment ça marche</button>${manquants(db.produits).length ? '<button class="lien" data-act="completer">Ajouter les produits courants qui manquent</button>' : ''}<button class="lien" data-act="export">Télécharger ma sauvegarde</button><button class="lien" data-act="import">Importer une sauvegarde</button></div>`;
+    <div class="rang">${manquants(db.produits).length ? '<button class="lien" data-act="completer">Ajouter les produits courants qui manquent</button>' : ''}<button class="lien" data-act="export">Télécharger ma sauvegarde</button><button class="lien" data-act="import">Importer une sauvegarde</button></div>`;
 }
 const dateCourte = p => { const n = joursAvant(p, jour()); return n == null ? '' : `<small class="${n <= 3 ? 'alerte' : ''}">${direDate(n, p.perime)}</small>`; };
 function bandeauDates() {
@@ -267,17 +283,42 @@ function vueCourses() {
     return `<li class="${c ? 'pris' : ''}"><label><input type="checkbox" data-coche="${p.id}" ${c ? 'checked' : ''}><button type="button" class="mini" data-dessiner="${p.id}" aria-label="Changer le dessin de ${esc(p.nom)}">${image(dessin(p))}</button><span class="nom">${esc(p.nom)}${[db.magasin ? '' : p.magasin, p.note].filter(Boolean).map(x => `<small>${esc(x)}</small>`).join('')}</span><b>${esc(avecUnite(aPrendre(p), p))}</b></label>${p.voulu && !(p.q != null && p.q < p.min) ? `<button class="croix" data-enlever="${p.id}" aria-label="Enlever ${esc(p.nom)} de la liste">×</button>` : ''}</li>`; }).join('')}</ul>`).join('')
     + (coches.length ? `<button class="plein fin" data-act="caisse">Ranger ${coches.length} produit${coches.length > 1 ? 's' : ''}</button>` : '');
 }
+// Les dépenses additionnées, face au rythme qui ferait durer le budget jusqu'au bout.
+let courbe = null;
+function graphique(c) {
+  const p = db.budget.periode, m = jour().slice(0, 7), [an, mo] = m.split('-').map(Number), debut = p ? p.debut : m + '-01', fin = p && p.fin > jour() ? p.fin : p ? jour(new Date(Date.now() + 864e5)) : mo === 12 ? `${an + 1}-01-01` : `${an}-${String(mo + 1).padStart(2, '0')}-01`;
+  if (c.vivre <= 0) return '';
+  const { points, total } = cumul(c.d, debut, fin, jour()), L = 360, H = 196, g = 44, d = 10, h = 14, b = 26, haut = Math.max(c.vivre, points.at(-1).total) * 1.06;
+  const X = j => g + j / total * (L - g - d), Y = v => h + (1 - v / haut) * (H - h - b), dern = points.at(-1), prevu = c.vivre * points.length / total, ecart = Math.round(prevu - dern.total);
+  const brut = haut / 4, pas10 = 10 ** Math.floor(Math.log10(brut)), pasY = [1, 2, 2.5, 5, 10].map(k => k * pas10).find(v => v >= brut) || brut, grad = []; for (let v = 0; v <= haut; v += pasY) grad.push(v);
+  const date = i => { const x = new Date(debut + 'T12:00'); x.setDate(x.getDate() + i); return court(jour(x)); }, trace = `M${X(0)} ${Y(0)}` + points.map(q => `L${X(q.i + 1).toFixed(1)} ${Y(q.total).toFixed(1)}`).join('');
+  courbe = { points, X, Y, L, date, base: H - b };
+  return `<h2>Mes dépenses jour après jour</h2><div class="courbe"><p id="lecture" role="status">${ecart >= 0 ? `Tu as dépensé ${eur(dern.total)}. C'est ${eur(ecart)} de moins que le rythme prévu.` : `Tu as dépensé ${eur(dern.total)}. C'est ${eur(-ecart)} de plus que le rythme prévu.`}</p>
+    <svg id="courbe" viewBox="0 0 ${L} ${H}" role="img" aria-label="Dépenses additionnées : ${eur(dern.total)} sur ${eur(c.vivre)}, après ${points.length} jours sur ${total}"><defs><linearGradient id="fond-courbe" x1="0" y1="0" x2="0" y2="1"><stop class="f1"/><stop class="f2" offset="1"/></linearGradient></defs>
+    ${grad.map(v => `<path class="grille" d="M${g} ${Y(v).toFixed(1)}H${L - d}"/><text x="${g - 6}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${num(v)}</text>`).join('')}
+    <text x="${g}" y="${H - 8}">${date(0)}</text><text x="${L - d}" y="${H - 8}" text-anchor="end">${date(total - 1)}</text><path class="prevu-l" d="M${X(0)} ${Y(0)}L${X(total)} ${Y(c.vivre).toFixed(1)}"/>
+    <path fill="url(#fond-courbe)" d="${trace}L${X(points.length).toFixed(1)} ${Y(0)}Z"/><path class="reel" d="${trace}"/><g id="curseur"><path class="fil" d="M0 ${h}V${H - b}" visibility="hidden"/><circle r="5" cx="${X(points.length).toFixed(1)}" cy="${Y(dern.total).toFixed(1)}"/></g></svg>
+    <p class="legende"><span><i class="l1"></i>Mes dépenses</span><span><i class="l2"></i>Rythme prévu</span></p></div>`;
+}
+function lireCourbe(e) { // on glisse le doigt ou la souris : la phrase du haut donne le jour touché
+  const s = $('#courbe'); if (!s || !courbe) return; const r = s.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * courbe.L;
+  const q = courbe.points.reduce((m, p) => Math.abs(courbe.X(p.i + 1) - x) < Math.abs(courbe.X(m.i + 1) - x) ? p : m), a = courbe.X(q.i + 1), f = s.querySelector('.fil'), c = s.querySelector('circle');
+  f.setAttribute('visibility', 'visible'); f.setAttribute('transform', `translate(${a} 0)`); c.setAttribute('cx', a); c.setAttribute('cy', courbe.Y(q.total));
+  $('#lecture').textContent = `Le ${courbe.date(q.i)} : ${q.du ? eur(q.du) + ' dépensés' : 'aucune dépense'}, ${eur(q.total)} en tout.`;
+}
+for (const t of ['pointerdown', 'pointermove']) document.addEventListener(t, e => { if (e.target.closest?.('#courbe')) lireCourbe(e); });
 function vueBudget() {
   const b = db.budget, c = calcul();
   if (!b.revenus) return `<div class="vide"><h2 style="margin:0">Combien tu peux dépenser ?</h2><p>Indique tes revenus et tes factures. Stocky calcule ce qu'il te reste.</p><div class="rang"><button class="plein" data-act="reglages">Régler mon budget</button></div></div>`;
   const noms_ = noms(), autres = somme(c.d.filter(x => !noms_.includes(x.enveloppe)).map(x => x.montant));
   const ligne = (t, n) => `<li><span class="nom">${t}</span><b class="${n > 0 ? 'entree' : ''}">${signe(n)}</b></li>`;
-  return `<div class="compte-haut"><section class="carte ${c.reste < 0 ? 'moins' : ''}"><i class="puce" aria-hidden="true"></i><p>Il te reste ${c.quand}</p><p class="reste">${eur(Math.round(c.reste))}</p>
+  return `<div class="compte-haut"><section class="carte ${c.reste < 0 ? 'moins' : ''}"><i class="puce" aria-hidden="true"></i><svg class="ondes" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8q4 4 0 8M10 6q6 6 0 12M14 4q8 8 0 16"/></svg><span class="marque" aria-hidden="true">STOCKY</span><p>Il te reste ${c.quand}</p><p class="reste">${eur(Math.round(c.reste))}</p>
     <p>${c.reste >= 0 ? `Soit ${eur(Math.floor(c.reste / c.jours))} par jour, pendant ${c.jours} jour${c.jours > 1 ? 's' : ''}.` : 'Tu as dépassé ton budget.'}</p></section>
     <ul class="liste resume">${ligne('Revenus', b.revenus)}${ligne('Factures fixes', -c.factures)}${ligne('Mis de côté', -b.epargne)}${ligne('Dépenses notées', -c.depense)}</ul></div>
     ${c.retard ? '<p class="alerte" style="margin-top:14px;font-weight:600">Ta paie devait arriver. Note-la pour repartir à zéro.</p>' : ''}
     <div class="rang"><button class="plein" data-act="depense">Noter une dépense</button><button class="lien" data-act="ticket">Ajouter un ticket</button><button class="lien" data-act="paie">J'ai reçu ma paie</button><button class="lien" data-act="reglages">Régler mon budget</button></div>
     ${db.reussites.some(x => x.ok) ? `<h2>Mes réussites</h2><ul class="badges">${db.reussites.filter(x => x.ok).slice(-6).reverse().map(x => `<li><span aria-hidden="true">${image('🏅')}</span><b>${esc(nomPeriode(x))}</b><small>${eur(x.reste)} de reste</small></li>`).join('')}</ul>` : ''}
+    ${graphique(c)}
     <h2>Enveloppes</h2><div class="env">${b.enveloppes.map(e => { const d = somme(c.d.filter(x => x.enveloppe === e.nom).map(x => x.montant)), r = e.prevu - d;
       return `<div><p>${esc(e.nom)}<span>${r < 0 ? `${eur(-r)} de trop` : `reste ${eur(r)} sur ${eur(e.prevu)}`}</span></p><div class="jauge ${r < 0 ? 'moins' : ''}"><i style="width:${e.prevu ? Math.min(100, Math.max(0, r < 0 ? 100 : r / e.prevu * 100)) : 0}%"></i></div></div>`; }).join('')}${autres ? `<div><p>Autres<span>${eur(autres)}</span></p></div>` : ''}</div>
     <h2>${b.periode ? `Dépenses depuis le ${court(b.periode.debut)}` : 'Dépenses du mois'}</h2>${c.d.length ? `<ul class="liste">${[...c.d].sort((x, y) => y.date.localeCompare(x.date)).map(x => `<li><span class="nom">${esc(x.quoi || x.enveloppe)}<small>${x.date.slice(8)}/${x.date.slice(5, 7)}, ${esc(x.enveloppe)}</small></span><b>${signe(-x.montant)}</b><button class="croix" data-suppr="${x.id}" aria-label="Supprimer cette dépense">×</button></li>`).join('')}</ul>` : '<p>Rien pour le moment.</p>'}`;
@@ -604,10 +645,27 @@ function telecharger(contenu, type, nom) {
   a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 const exporter = () => telecharger(JSON.stringify(db, null, 1), 'application/json', `stocky-sauvegarde-${jour()}.json`);
-async function partager() {
+function partager() {
   const m = new Map(); for (const p of aListe().filter(p => !db.panier.includes(p.id))) m.set(p.rayon, [...(m.get(p.rayon) || []), `${p.nom} : ${avecUnite(aPrendre(p), p)}`]);
   if (!m.size) return dire('Tout est déjà coché, il n\'y a rien à envoyer.');
   const text = texteListe(`Liste de courses${db.magasin ? ' ' + db.magasin : ''}`, [...m]);
+  let tel = ''; try { tel = localStorage.getItem('stocky-tel') || ''; } catch { /* aucun numéro retenu */ }
+  ouvrir(`<h2>Envoyer la liste</h2><form><label>Numéro de téléphone (facultatif)<input name="tel" type="tel" inputmode="tel" autocomplete="off" placeholder="0470 12 34 56" value="${esc(tel)}"></label>
+    <p id="aide-tel" role="status">Sans numéro, tu choisis le contact ensuite. Le numéro reste dans ton téléphone.</p>
+    <div class="rang envoi"><a class="plein" data-envoi="whatsapp" target="_blank" rel="noopener">WhatsApp</a><a class="plein" data-envoi="sms">SMS</a></div>
+    <div class="rang" style="margin-top:0"><button type="button" class="lien" data-autre>Autre appli ou copier</button><button type="button" class="lien" data-fermer>Fermer</button></div></form>`, () => false);
+  const champ = boite.querySelector('[name=tel]'), boutons = boite.querySelectorAll('[data-envoi]');
+  const lier = () => { const n = champ.value.trim() ? numeroInternational(champ.value) : '', l = liensEnvoi(text, n || ''); for (const b of boutons) b.href = l[b.dataset.envoi]; return n; };
+  const aide = $('#aide-tel'), consigne = aide.textContent;
+  champ.oninput = () => { lier(); aide.textContent = consigne; aide.className = ''; }; lier();
+  for (const b of boutons) b.onclick = e => {
+    if (lier() === null) { e.preventDefault(); aide.textContent = 'Ce numéro semble incomplet. Vérifie-le, ou efface-le pour choisir le contact ensuite.'; aide.className = 'alerte'; champ.focus(); return; }
+    try { champ.value.trim() ? localStorage.setItem('stocky-tel', champ.value.trim()) : localStorage.removeItem('stocky-tel'); } catch { /* non retenu */ }
+    setTimeout(() => { boite.close(); dire('La liste est prête dans ton message. Il te reste à appuyer sur Envoyer.'); }, 300);
+  };
+  boite.querySelector('[data-autre]').onclick = () => { boite.close(); autreEnvoi(text); };
+}
+async function autreEnvoi(text) {
   if (navigator.share && matchMedia('(pointer:coarse)').matches) {
     try { await navigator.share({ title: 'Liste de courses', text }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
@@ -662,7 +720,7 @@ function completer() {
 const boutonVoix = () => boite.querySelector('[data-voix]');
 function taire() { if (!VOIX) return; numVoix++; speechSynthesis.cancel(); const b = boutonVoix(); if (b) b.textContent = 'Écouter l\'explication'; }
 function parler() {
-  const voix = speechSynthesis.getVoices(), fr = voix.filter(v => /^fr/i.test(v.lang)), v = fr.find(x => /^fr.(BE|FR)/i.test(x.lang)) || fr[0], etat = $('#etat-voix');
+  const voix = speechSynthesis.getVoices(), v = voixFr(), etat = $('#etat-voix');
   if (voix.length && !v) { etat.textContent = 'Ton appareil n\'a pas de voix française. Tu peux lire le texte.'; return; }
   taire(); const tour = numVoix; etat.textContent = ''; boutonVoix().textContent = 'Arrêter';
   // Une phrase à la fois : certains navigateurs coupent les textes longs.
@@ -685,7 +743,7 @@ addEventListener('pagehide', taire);
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
-  if (d.vue || d.act) attente = [];
+  if (d.vue || d.act) { attente = []; aVoix = false; }
   if (d.vue) { vue = d.vue; dessiner(); scrollTo(0, 0); }
   else if (d.recette) { const t = recette(d.recette); if (t) ficheRepas(t, d.plan, d.enfant === '1'); }
   else if ('genre' in d) { genre = d.genre; tour = 0; const y = scrollY; dessiner(); scrollTo(0, y); }
@@ -700,7 +758,7 @@ document.addEventListener('click', e => {
     $('#apercu').textContent = d.emoji || dessinAuto({ nom: f.nom.value, rayon: f.rayon.value });
     boite.querySelector('.palette').open = false; boite.querySelector('.palette summary').focus();
   }
-  else if ('couleurs' in d) ouvrir(`<h2>Choisis tes couleurs</h2><form><div class="couleurs">${Object.entries(COULEURS).map(([k, [n, x, y]]) => `<button type="button" data-couleur-choix="${k}" aria-pressed="${k === couleur}"><i style="background:linear-gradient(90deg,${x} 62%,${y} 62%)"></i>${n}</button>`).join('')}</div><button type="button" class="plein" data-fermer>Terminé</button></form>`, () => {});
+  else if ('couleurs' in d) ouvrir(`<h2>Choisis tes couleurs</h2><form><div class="couleurs">${Object.entries(palette()).map(([k, [n, x, y, m]]) => `<button type="button" data-couleur-choix="${k}" aria-pressed="${k === couleurs[style]}"><i style="background:${m ? `linear-gradient(${m},${m}) 0 100%/100% 5px no-repeat,linear-gradient(135deg,${x},${y})` : `linear-gradient(90deg,${x} 62%,${y} 62%)`}"></i>${n}</button>`).join('')}</div><button type="button" class="plein" data-fermer>Terminé</button></form>`, () => {});
   else if (d.couleurChoix) { colorer(d.couleurChoix); for (const x of boite.querySelectorAll('[data-couleur-choix]')) x.setAttribute('aria-pressed', x === b); }
   else if (d.style) habiller(d.style);
   else if (d.lieu) { lieu = d.lieu; dessiner(); }
@@ -710,7 +768,7 @@ document.addEventListener('click', e => {
   else if ('retire' in d) b.parentElement.remove();
   else if (d.rep) {
     const a = attente.shift(); photo(); const l = a.reponses[+d.rep].faire(); garder(); dessiner();
-    dire(l ? 'C\'est noté.' : attente.length ? 'D\'accord.' : 'D\'accord, je ne change rien.', { lignes: l ? [l] : [], annulable: !!l });
+    dire(l ? 'C\'est noté.' : attente.length ? 'D\'accord.' : 'D\'accord, je ne change rien.', { lignes: l ? [l] : [], annulable: !!l }); if (!attente.length) aVoix = false;
   }
   else if (d.enlever) { photo(); const p = db.produits.find(x => x.id === d.enlever); p.voulu = 0; db.panier = db.panier.filter(x => x !== p.id); garder(); dessiner(); dire(`${p.nom} : enlevé de la liste.`, { annulable: true }); }
   else if (d.suppr) { photo(); db.depenses = db.depenses.filter(x => x.id !== d.suppr); garder(); dessiner(); dire('Dépense supprimée.', { annulable: true }); }
@@ -725,7 +783,7 @@ document.addEventListener('click', e => {
       const n = document.querySelector(`[data-id="${p.id}"]`); n.classList.add('bouge'); n.querySelector(`[data-act=${focus}]`).focus({ preventScroll: true });
       const k = db.produits.filter(manque).length; $('#nb').textContent = k || '';
     }
-    else ({ ajout: () => fiche(), aide: () => aide(), ecouter: () => aide(true), completer, import: () => $('#fichier').click(), export: exporter, base: prendreBase, pdf: coursesPdf, partager, ticket: choisirTicket, exemple, caisse, depense, paie, reglages, monRepas, gouts, remplirSemaine, autresRepas: () => { tour++; dessiner(); },
+    else ({ ajout: () => fiche(), aide: () => aide(), ecouter: () => aide(true), completer, import: () => $('#fichier').click(), export: exporter, base: prendreBase, pdf: coursesPdf, partager, ticket: choisirTicket, exemple, caisse, depense, paie, reglages, installer, monRepas, gouts, remplirSemaine, autresRepas: () => { tour++; dessiner(); },
       repasCourses: () => versCourses(db.plan.filter(x => joursSemaine().includes(x.date) && recette(x.r)).map(x => [recette(x.r), x.e])) })[d.act]?.();
   }
 });
@@ -766,7 +824,7 @@ if (Reco) {
     taire(); // pour que le micro n'entende pas Stocky
     r = new Reco(); r.lang = 'fr-FR'; r.interimResults = true;
     r.onstart = () => { m.classList.add('ecoute'); dire('Je t\'écoute.'); };
-    r.onresult = ev => { const x = ev.results[ev.results.length - 1]; $('#phrase').value = x[0].transcript; if (x.isFinal) { $('#phrase').value = ''; ecouterPhrase(x[0].transcript); } };
+    r.onresult = ev => { const x = ev.results[ev.results.length - 1]; $('#phrase').value = x[0].transcript; if (x.isFinal) { $('#phrase').value = ''; aVoix = true; ecouterPhrase(x[0].transcript); aVoix = attente.length > 0; } };
     r.onerror = ev => dire(ev.error === 'not-allowed' ? 'Le micro est bloqué. Autorise-le dans les réglages du site, ou écris ta phrase.' : 'Je n\'ai rien entendu. Réessaie ou écris ta phrase.');
     r.onend = () => { r = null; m.classList.remove('ecoute'); };
     r.start();
@@ -774,7 +832,6 @@ if (Reco) {
 }
 
 habiller(style);
-colorer(couleur);
 dessiner();
 const mois = moisDernier(jour()), bravo = db.budget.revenus && !db.budget.periode ? juger(mois.debut, mois.fin) : '';
 if (bravo) { garder(); dessiner(); }

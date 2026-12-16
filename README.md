@@ -13,12 +13,13 @@ On dit ou on écrit une phrase, comme « j'ai pris 2 thons et du riz » ou « j'
 - **Commande vocale** : on touche le micro et on parle, par exemple « il me reste 6 œufs »
 - **Explication à écouter** : le bouton « Comment ça marche » présente l'appli en 30 secondes, avec la voix de l'appareil
 - **Dates** : Stocky signale ce qui est à manger vite et propose des repas pour l'utiliser
-- **Courses** : un produit s'ajoute à la liste dès qu'il passe sous son minimum, ou à la main, avec un choix par magasin et par catégorie. La liste s'envoie par message ou s'enregistre en PDF
+- **Courses** : un produit s'ajoute à la liste dès qu'il passe sous son minimum, ou à la main, avec un choix par magasin et par catégorie. La liste s'envoie par WhatsApp ou SMS, vers un numéro ou un contact, ou s'enregistre en PDF
 - **Ticket de caisse** : une photo du ticket range les produits et note la dépense. La lecture se fait dans le navigateur avec [Tesseract.js](https://github.com/naptha/tesseract.js), et Stocky retient les corrections
-- **Repas** : une recette du jour et trois idées qui changent chaque jour, triées selon ce qu'il y a dans le stock, avec quantités, épices et étapes, avec un mode pour les enfants difficiles, un planning de la semaine, et les ingrédients manquants envoyés dans les courses
-- **Budget** : ce qu'il reste en tout et par jour, d'une paie à la suivante, avec des enveloppes et une médaille quand le budget a tenu
+- **Repas** : une recette du jour et trois idées qui changent chaque jour, triées selon ce qu'il y a dans le stock, avec quantités, épices et étapes. Il y a aussi des risottos, des plats tout-en-un, du batch cooking, un mode pour les enfants difficiles, un planning de la semaine, et les ingrédients manquants envoyés dans les courses
+- **Budget** : ce qu'il reste en tout et par jour, d'une paie à la suivante, avec une courbe des dépenses, des enveloppes et une médaille quand le budget a tenu
 - **Phrases en français** : analysées dans le navigateur par `parser.js`, sans service payant. En cas de doute, Stocky demande.
-- **Deux interfaces, une seule appli** : Fun (étagères et dessins) ou Carré (liste compacte et icônes au trait), selon la personnalité de celui qui l'utilise, avec cinq palettes de couleurs au choix
+- **Deux interfaces, une seule appli** : Fun (étagères et dessins) ou Carré (liste compacte et icônes au trait), selon la personnalité de celui qui l'utilise. Chacune a ses cinq palettes : vives pour Fun, sombres et métallisées pour Carré
+- **Avec les enfants** : en style Fun, ils comptent ce qu'il y a dans les placards. Quand on lui parle au micro, Stocky répond à voix haute
 - Fonctionne hors ligne et s'installe sur l'écran d'accueil
 
 ## Données

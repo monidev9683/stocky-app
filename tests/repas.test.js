@@ -61,3 +61,16 @@ test('les idées changent chaque jour, et rien ne se perd', () => {
   assert.deepEqual(a, noms(1)); assert.deepEqual([...a].sort(), [...b].sort());
   assert.equal(proposer(RECETTES, s, null, 5)[0].manquent, 0);
 });
+test('risottos : le bon riz, le bon fromage et le bouillon', () => {
+  assert.equal(RECETTES.filter(GENRES.risotto[1]).length, 10);
+  const r = R('Risotto aux champignons'), a = analyser(r, S([['Riz', 0], ['Champignons', 1], ['Emmental', 0], ['Bouillon de poule', 2]]));
+  assert.deepEqual(a.lignes.slice(0, 3).map(l => [l.etat, l.produit?.nom, l.aAcheter]), [['manque', undefined, 'riz à risotto'], ['ok', 'Champignons', 'champignons'], ['manque', undefined, 'parmesan']]);
+  assert.equal(a.lignes.at(-1).etat, 'ok');
+  assert.equal(analyser(r, S([['Riz', 2], ['Riz arborio', 1], ['Champignons', 1], ['Parmesan', 1]])).lignes[0].produit.nom, 'Riz arborio');
+  assert.equal(analyser(r, [], ['champignons', 'fromage']).refuse, true);
+});
+
+test('un seul plat et batch cooking', () => {
+  assert.equal(RECETTES.filter(GENRES.unplat[1]).length, 10); assert.equal(RECETTES.filter(GENRES.batch[1]).length, 4);
+  assert.ok(!RECETTES.filter(GENRES[''][1]).some(GENRES.batch[1]));
+});
