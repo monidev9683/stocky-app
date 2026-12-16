@@ -82,3 +82,18 @@ test('risotto : le riz ordinaire ne suffit pas, et les repas chers sont écarté
   for (const n of ['Risotto au parmesan', 'Pâtes au thon', 'Chili']) assert.ok(estPasCher(R(n)), n);
   for (const n of ['Risotto aux crevettes', 'Risotto saumon et épinards', 'Agneau et semoule', 'Brochettes et riz']) assert.ok(!estPasCher(R(n)), n);
 });
+
+test('l\'emballage ne cache pas le produit', () => {
+  const e = (r, nom) => analyser(R(r), S([[nom, 3]])).lignes[0].etat;
+  for (const n of ['Sardines', 'Boîtes de sardines', 'Conserve de sardines', 'Filets de sardines', 'Mes sardines', "Boîte sardines à l'huile"]) assert.equal(e('Tartinade de sardines', n), 'ok', n);
+  for (const n of ['Paquets de pâtes', 'Pâtes']) assert.equal(e('Pâtes au thon', n), 'ok', n);
+  assert.equal(e('Omelette garnie', "Boîte d'œufs"), 'ok');
+  for (const n of ['Boîtes de conservation', 'Sachets congélation', 'Paquet de chips']) assert.equal(e('Tartinade de sardines', n), 'manque', n);
+});
+
+test('mot-clé : frais, en conserve ou surgelé, le produit est reconnu', () => {
+  const seul = (cle, nom) => analyser({ id: 'x', nom: 'x', ing: [cle], etapes: '' }, S([[nom, 1]])).lignes[0].etat;
+  for (const [c, ...noms] of [['ratatouille', 'Ratatouille en conserve', 'Conserve de ratatouille', 'Conserves ratatouille'], ['petitspois', 'Petits pois surgelés', 'Boîte de petits pois', 'Petits pois frais'], ['epinards', 'Surgelé épinards', 'Épinards congelés'], ['carottes', 'Bio carottes', 'Mini carottes'], ['pates', 'Barilla pâtes'], ['sardines', 'Conserve : sardines', 'Petites sardines'], ['hache', 'Bœuf haché'], ['tomates', 'Grosses tomates']])
+    for (const n of noms) assert.equal(seul(c, n), 'ok', n);
+  for (const [c, n] of [['pommes', 'Jus de pommes'], ['beurre', 'Biscuits au beurre'], ['tomates', 'Sauce tomates'], ['lait', 'Chocolat lait'], ['olives', "Huile d'olives"], ['pommes', 'Pommes de terre'], ['pain', 'Coupe pain'], ['carottes', 'Purée carottes'], ['citron', 'Produit vaisselle au citron']]) assert.equal(seul(c, n), 'manque', n);
+});

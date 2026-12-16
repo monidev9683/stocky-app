@@ -401,7 +401,7 @@ function planifier(t, d, e) { photo(); db.plan = db.plan.filter(x => enJours(x.d
 const etapes = t => t.etapes.split(/(?<=[.!?])\s+(?=\p{Lu})|\n+/u).map(x => x.trim()).filter(Boolean);
 function ficheRepas(t, planId, e) {
   const a = analyser(t, db.produits, acceptes(e)), q = equilibre(a, db.produits, acceptes(e)), etats = { ok: 'en stock', compter: 'il t\'en reste ?', manque: 'à acheter' };
-  ouvrir(`<h2>${esc(t.nom)}</h2><form><ul class="ingredients">${a.lignes.map(l => `<li class="${l.etat}"><b>${esc(l.etat === 'manque' || !l.produit ? nommer(l.nom) : l.produit.nom)}</b><span>${l.etat === 'manque' && l.facultatif ? 'facultatif' : etats[l.etat] + (l.cache ? ', à mixer' : '')}${l.etat === 'compter' ? ` <button type="button" data-reste="1" data-id="${l.produit.id}">Oui</button><button type="button" data-reste="0" data-id="${l.produit.id}">Non</button>` : ''}</span></li>`).join('')}</ul>
+  ouvrir(`<h2>${esc(t.nom)}</h2><form><ul class="ingredients">${a.lignes.map(l => `<li class="${l.etat}"><b>${esc(l.etat === 'manque' || !l.produit ? nommer(l.nom) : l.produit.nom)}</b><span>${l.etat === 'manque' && l.facultatif ? 'facultatif' : etats[l.etat] + (l.cache ? ', à mixer' : '')}${l.etat === 'compter' ? ` <button type="button" data-reste="1" data-id="${l.produit.id}">Oui</button><button type="button" data-reste="0" data-id="${l.produit.id}">Non</button>` : ''}${l.etat === 'manque' && !l.refuse ? ` <button type="button" data-jenai="${a.lignes.indexOf(l)}">J\'en ai</button>` : ''}</span></li>`).join('')}</ul>
     ${q.ajout ? `<p>Pour compléter : ${esc(q.ajout.charAt(0).toLowerCase() + q.ajout.slice(1))}.</p>` : ''}
     ${t.quantites ? `<h3>Pour 4 personnes</h3><ul class="quantites">${t.quantites.split(/, (?=\d|une? |8 )/).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     ${t.epices ? `<p><b>Pour le goût :</b> ${esc(t.epices)}.</p>` : ''}
@@ -411,6 +411,12 @@ function ficheRepas(t, planId, e) {
   const titre = boite.querySelector('h2'); titre.tabIndex = -1; titre.focus(); boite.scrollTop = 0; // la fiche s'ouvre en haut, pas sur le choix du jour
   // « Il t'en reste ? » : la réponse met aussi le stock à jour.
   for (const b of boite.querySelectorAll('[data-reste]')) b.onclick = () => { photo(); db.produits.find(p => p.id === b.dataset.id).q = +b.dataset.reste; garder(); dessiner(); boite.close(); ficheRepas(t, planId, e); };
+  // « J'en ai » : le produit est à la maison, mais Stocky ne le savait pas.
+  for (const b of boite.querySelectorAll('[data-jenai]')) b.onclick = () => {
+    photo(); const l = a.lignes[+b.dataset.jenai]; let p = l.produit || db.produits.find(x => norm(x.nom) === norm(l.aAcheter));
+    if (!p) { nouveauSurListe(l.aAcheter, 1); p = db.produits.find(x => norm(x.nom) === norm(l.aAcheter)); }
+    p.q = 1; p.voulu = 0; garder(); dessiner(); boite.close(); ficheRepas(t, planId, e); dire(`${p.nom} : c'est noté, tu en as. Corrige la quantité dans Stock.`, { annulable: true });
+  };
   boite.querySelector('[data-cuisine]').onclick = () => { boite.close(); cuisiner(t, planId, e); };
   const m = boite.querySelector('[data-manque]'), o = boite.querySelector('[data-oublier]');
   if (m) m.onclick = () => { boite.close(); versCourses([[t, e]]); };

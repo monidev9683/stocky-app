@@ -11,8 +11,9 @@ const ING = {
   jambon: ['jambon', /^jambon/], lardons: ['lardons', /^(lardons?|bacon)/], poulet: ['poulet', /^(?!nugget|batonnet|cordon|jambon).*(poulet|dinde)(?!.*pane)/], hache: ['viande hachée', /^hache|viande hachee|steaks? hache/], saucisses: ['saucisses', /^(saucisses?|merguez|chipolatas?)\b(?!.*aperitif)/, 2],
   boudins: ['boudins', /^boudins?/, 2], agneau: ['agneau', /agneau/, 2], porc: ['porc', /brochettes? de porc|cotes? de porc|filet de porc|roti de porc/, 2], pita: ['viande de pita', /pita|kebab|gyros/], bolo: ['sauce bolo', /bolo/],
   panes: ['nuggets ou cordons bleus', /nuggets|cordons? bleus?|poulet.*panes?/, 4], poisson: ['poisson', /^(poisson(?! pane)|filets? de (colin|cabillaud|poisson|saumon)|pave|colin(?!.*pane)|cabillaud|saumon|truite|limande)/, 2],
-  poissonpane: ['poisson pané', /poisson pane|colin.*panes?|fish stick/, 4], thon: ['thon', /^thon/], sardines: ['sardines', /^(sardines?|filets? de maquereaux?)/], fruitsdemer: ['fruits de mer', /fruits de mer|crevettes|scampis?/],
+  poissonpane: ['poisson pané', /poisson pane|colin.*panes?|fish stick/, 4], thon: ['thon', /^thon/], sardines: ['sardines', /^(sardines?|pilchards?|filets? de (sardines?|maquereaux?))/], fromageblanc: ['fromage blanc', /^(fromage (blanc|frais)|skyr)/], fruitsdemer: ['fruits de mer', /fruits de mer|crevettes|scampis?/],
   saucetomate: ['sauce tomate', /^(sauce tomate|concentre de tomate|tomates? (et oignons|pelees?|concassees?)|coulis|pulpe)/], tomates: ['tomates', /^tomates?(?! (et oignons|pelees?|concassees?))\b/, 2], oignon: ['oignons', /^(oignons?|echalotes?)\b/], ail: ['ail', /^(ail|gousses? d.?ail|tetes? d.?ail)\b/, 0],
+  echalote: ['échalotes', /^echalotes?\b/],
   carottes: ['carottes', /^carottes?/, 2], courgettes: ['courgettes', /^courgettes?/], poireaux: ['poireaux', /^poireaux?/], navets: ['navets', /^navets?/], brocoli: ['brocoli', /^brocolis?/], choufleur: ['chou-fleur', /^chou.?fleur/], choux: ['choux', /^chou(x)? (de|rouge|blanc|vert)/],
   harverts: ['haricots verts', /haricots? verts?/], epinards: ['épinards', /^epinards?/], surgeles: ['légumes surgelés', /legumes surgeles/], poivron: ['poivron', /^poivrons?/], aubergine: ['aubergine', /^aubergines?/], champignons: ['champignons', /champignon/],
   concombre: ['concombre', /^concombres?/], potiron: ['potiron', /^(potirons?|potimarrons?|butternut|courges?)\b/], asperges: ['asperges', /^asperges?/], petitspois: ['petits pois', /petits? pois/],
@@ -132,6 +133,10 @@ export const RECETTES = [
     "Tartine le pain d'un peu de moutarde. Garnis-le de jambon et de fromage, puis poivre et ajoute un peu de muscade. Fais dorer 3 minutes de chaque côté à la poêle, ou 10 minutes au four à 200 °C.",
     "poivre, muscade, un peu de moutarde",
     "8 tranches de pain, 4 tranches de jambon, 8 tranches de fromage ou 150 g de râpé"),
+  R('Tartinade de sardines', '🥪', 10, 'sardines fromageblanc echalote|ail citron? pain?',
+    "Égoutte les sardines et écrase-les à la fourchette. Hache finement l'échalote, ou un peu d'ail. Mélange-la avec les sardines et le fromage blanc. Sale, poivre, et ajoute un filet de citron. Si tu aimes, termine avec de la ciboulette ou du persil. Garde au frais, puis étale sur du pain grillé.",
+    "gros sel, poivre, ciboulette ou persil si tu aimes",
+    "2 boîtes de sardines, 150 g de fromage blanc, 1 échalote ou 1 petite gousse d'ail, 1 filet de citron, 1 pincée de gros sel, 1 pincée de poivre, 8 tranches de pain"),
   R('Tartines de sardines', '🥪', 10, 'sardines pain tomates|beurre|concombre',
     "Fais griller le pain. Écrase les sardines avec du citron, du poivre et du persil, puis tartine. Ajoute les tomates.",
     "poivre, citron, persil",
@@ -279,7 +284,7 @@ export const GENRES = {
   vite: ['Vite fait', r => !estDouceur(r) && r.temps <= 20],
   risotto: ['Risottos', r => /risotto/i.test(r.nom)],
   four: ['Au four ou mijoté', r => !estDouceur(r) && !estBatch(r) && /\bfour\b|mijot|gratin|stoemp|hachis/i.test(`${r.nom} ${r.etapes}`)],
-  leger: ['Salades et soupes', r => /salade de|soupe|tartine|omelette|ratatouille/i.test(r.nom)],
+  leger: ['Salades et soupes', r => /salade de|soupe|tartin|omelette|ratatouille/i.test(r.nom)],
   douceur: ['Goûter et dessert', estDouceur],
   perso: ['Mes repas', r => !!r.perso]
 };
@@ -307,7 +312,20 @@ export const ALIMENTS = [
 const CHOIX = Object.assign({}, ...ALIMENTS.map(([, o]) => o));
 export const PASSE_DEPART = ['frites', 'croquettes', 'pates', 'nouilles', 'riz', 'pain', 'hache', 'bolo', 'poulet', 'panes', 'saucisses', 'jambon', 'lardons', 'poissonpane', 'oeufs', 'harverts', 'haricots', 'compote', 'pommes', 'bananes', 'saucetomate', 'fromage', 'creme', 'pizza'];
 
-const convient = (p, cle) => { const n = norm(p.nom); return ING[cle][1].test(n) && (cle === 'bouillon' || (cle === 'soupe' ? !/bouillon/.test(n) : !PLAT_FAIT.test(n))); };
+// « Boîtes de sardines », « paquet de riz » : on regarde le produit, pas l'emballage.
+const EMBALLAGE = /^((mes|des|les|petites?|grandes?|petits?|grands?) )*(boites?|conserves?|paquets?|sachets?|pots?|bocal|bocaux|briques?|barquettes?|bouteilles?|filets?(?= d.? ?(oignons?|pommes? de terre|citrons?)))( en (boite|conserve)s?)?( de | d.? ?| )(?=\w{3})|^(mes|des|les) /;
+// Le mot-clé compte aussi plus loin dans le nom : « Bio carottes », « Surgelé épinards », « Barilla pâtes ».
+// Mais pas dans « jus de pommes », « biscuits au beurre » ou « sauce tomates » : là, c'est un autre produit.
+const LIEN = /(^| )(de|du|des|au|aux|a|la|le|pour|sans|avec|et|gout|saveur)( |$)|\b[dl]'/;
+const AUTRE = /\b(jus|sauces?|huiles?|vinaigre|chips|soupes?|compotes?|purees?|yaourts?|gateaux?|biscuits?|gaufres?|sirop|glaces?|sorbet|shampoi?ng|gel|savon|creme|tartes?|quiches?|pizzas?|salades?|confiture|chocolat|galettes?|arome|lait|farine|graines?|croquettes|bonbons?|the|tisane|eau|boisson|nourriture|patee?|litiere|toasts?|crackers?|noix|pese|presse|couteau|coupe|plat|moule)\b/;
+const libre = {}; // les mêmes mots-clés, sans l'obligation d'être au début
+const motCle = (n, cle) => {
+  if (ING[cle][1].test(n)) return true;
+  if (/\^\(\?!/.test(ING[cle][1].source)) return false; // « poulet » se cherche déjà partout, avec ses exceptions
+  const m = (libre[cle] ||= new RegExp(ING[cle][1].source.replace(/\^/g, '\\b'))).exec(n), avant = m ? n.slice(0, m.index).trim() : '';
+  return !!m && !!avant && avant.split(' ').length <= 3 && !LIEN.test(avant) && !AUTRE.test(avant);
+};
+const convient = (p, cle) => { if (!ING[cle][1]) return false; const n = norm(p.nom).replace(EMBALLAGE, ''); return motCle(n, cle) && (cle === 'bouillon' || (cle === 'soupe' ? !/bouillon/.test(n) : !PLAT_FAIT.test(n))); };
 const defaut = (p, cle) => {
   const n = ING[cle]?.[2] ?? 1;
   const v = n === 0 ? 0 : p.unite === 'g' ? 300 : p.unite === 'kg' || /^paquets?$/.test(p.unite) ? .5 : n;
