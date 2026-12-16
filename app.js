@@ -2,7 +2,7 @@ import { comprendre, versUnite, pas, norm } from './parser.js';
 import { listePdf } from './pdf.js';
 import { lireTicket, deviner, cleTicket } from './ticket.js';
 import { listeDeDepart, manquants } from './base.js';
-import { RECETTES, GENRES, ALIMENTS, PASSE_DEPART, analyser, proposer, equilibre } from './repas.js';
+import { RECETTES, GENRES, estPasCher, ALIMENTS, PASSE_DEPART, analyser, proposer, equilibre } from './repas.js';
 import { COULEURS, COULEURS_PRO, EXPLICATION, cumul, joursAvant, direDate, aSurveiller, texteListe, numeroInternational, liensEnvoi, bilan, moisDernier } from './extras.js';
 import { image } from './icones.js';
 
@@ -337,12 +337,13 @@ function dessiner() {
 /* ---------- repas ---------- */
 let tour = 0; // quel groupe de trois idées on montre
 const acceptes = e => e ? db.enfant.passe : null, enfantOuNon = () => db.pourEnfant ? db.enfant : null;
-let genre = '';
+let genre = '', source = 'stock'; // source : « stock » (tout est là) ou « pascher » (quelques courses à faire)
 const presse = () => new Set(aSurveiller(db.produits, jour()).vite.map(x => x.p.id));
 function idees3(g = genre) { // les repas faisables qui utilisent ce qui périme bientôt passent devant
   const l = proposer(toutes().filter(GENRES[g][1]), db.produits, enfantOuNon(), enJours(jour())), s = presse(), utile = a => !a.manquent && a.lignes.some(x => x.etat === 'ok' && s.has(x.produit.id));
   return s.size ? [...l.filter(utile), ...l.filter(a => !utile(a))] : l;
 }
+const ideesOnglet = (g = genre) => idees3(g).filter(a => source === 'stock' ? !a.manquent : a.manquent && estPasCher(a.recette));
 // La même toute la journée, parmi les repas faisables.
 function recetteDuJour() {
   const l = idees3(''), prets = l.filter(a => !a.manquent && !a.inconnus), choix = (prets.length ? prets : l.slice(0, 6)).sort((x, y) => x.recette.id < y.recette.id ? -1 : 1);
@@ -371,9 +372,11 @@ function etatRepas(a) {
 }
 function carteRepas(a) { const s = presse(), vite = [...new Set(a.lignes.filter(x => x.etat === 'ok' && s.has(x.produit.id)).map(x => x.produit.nom))]; const q = equilibre(a, db.produits, acceptes(db.pourEnfant));
       return `<button class="idee" data-recette="${a.recette.id}" data-enfant="${db.pourEnfant ? 1 : 0}"><span class="dessin" aria-hidden="true">${image(a.recette.dessin)}</span><span><b>${esc(a.recette.nom)}</b><small>${a.recette.temps ? `${a.recette.temps} min` : 'Mon repas'}${q.contient.length ? `, avec ${esc(liste(q.contient))}` : ''}</small>${q.ajout ? `<small>Pour compléter : ${esc(q.ajout.charAt(0).toLowerCase() + q.ajout.slice(1))}</small>` : ''}<small>${etatRepas(a)}</small>${vite.length ? `<small class="alerte">À manger vite : ${esc(liste(vite))}</small>` : ''}</span></button>`; }
+// En « Pas cher », la liste des ingrédients et le bouton pour les courses sont visibles tout de suite.
+const cartePasCher = a => `<div class="avec-courses">${carteRepas(a)}${a.recette.quantites ? `<p><b>Pour 4 personnes :</b> ${esc(a.recette.quantites)}</p>` : ''}<button class="second" data-achats="${a.recette.id}">Ajouter ce qui manque aux courses</button></div>`;
 function vueRepas() {
   const duJour = recetteDuJour();
-  const prevus = db.plan.filter(x => recette(x.r)), jours = joursSemaine(), idees = sansDuJour(idees3(), duJour);
+  const prevus = db.plan.filter(x => recette(x.r)), jours = joursSemaine(), idees = source === 'stock' ? sansDuJour(ideesOnglet(), duJour) : ideesOnglet();
   if (tour * 3 >= idees.length) tour = 0;
   const manquants = prevus.filter(x => jours.includes(x.date)).some(x => analyser(recette(x.r), db.produits, acceptes(x.e)).manquent);
   const semaine = `<h2>Ma semaine</h2><button class="lien" data-act="remplirSemaine">Remplir ma semaine</button><ul class="liste semaine">${jours.map(d => { const l = prevus.filter(x => x.date === d);
@@ -384,8 +387,11 @@ function vueRepas() {
     ${db.pourEnfant ? '<button class="lien" data-act="gouts">Choisir ce qui passe et ce qui ne passe pas</button>' : ''}
     ${aCompter() || !db.produits.length ? '<p>Compte d\'abord quelques produits dans Stock, et les idées seront triées pour toi.</p>' : ''}
     ${duJour ? `<h2>Recette du jour</h2><div class="idees">${carteRepas(duJour)}</div>` : ''}
-    <h2>Repas avec ton stock</h2><div class="lieux genres">${Object.entries(GENRES).map(([k, [n]]) => `<button data-genre="${k}" aria-pressed="${k === genre}">${n}</button>`).join('')}</div>
-    <div class="idees">${idees.slice(tour * 3, tour * 3 + 3).map(carteRepas).join('') || '<p>Aucune idée ici. Essaie un autre type de repas ou coche plus d\'aliments.</p>'}</div>
+    <h2>Des idées de repas</h2>
+    <div class="qui sources" role="group" aria-label="Quelles idées ?"><button data-source="stock" aria-pressed="${source === 'stock'}">Avec mon stock</button><button data-source="pascher" aria-pressed="${source === 'pascher'}">Pas cher</button></div>
+    <p class="note">${source === 'stock' ? 'Rien à acheter, d\'après ton stock.' : 'Des repas à petit prix, avec quelques courses à faire.'}</p>
+    <div class="lieux genres">${Object.entries(GENRES).map(([k, [n]]) => `<button data-genre="${k}" aria-pressed="${k === genre}">${n} <i>${ideesOnglet(k).length}</i></button>`).join('')}</div>
+    <div class="idees">${idees.slice(tour * 3, tour * 3 + 3).map(source === 'stock' ? carteRepas : cartePasCher).join('') || (source === 'stock' ? '<div class="vide"><p>Ton stock ne suffit pas pour ce type de repas.</p><button class="plein" data-source="pascher">Voir les idées pas chères</button></div>' : '<p>Aucune idée ici. Essaie un autre type de repas.</p>')}</div>
     <div class="rang">${idees.length > 3 ? '<button class="plein" data-act="autresRepas">Trois autres idées</button>' : ''}<button class="lien" data-act="monRepas">Ajouter mon propre repas</button></div>`;
   return haut + semaine;
 }
@@ -768,6 +774,8 @@ document.addEventListener('click', e => {
   if (d.vue) { vue = d.vue; dessiner(); scrollTo(0, 0); }
   else if (d.recette) { const t = recette(d.recette); if (t) ficheRepas(t, d.plan, d.enfant === '1'); }
   else if ('genre' in d) { genre = d.genre; tour = 0; const y = scrollY; dessiner(); scrollTo(0, y); }
+  else if ('source' in d) { source = d.source; tour = 0; const y = scrollY; dessiner(); scrollTo(0, y); }
+  else if ('achats' in d) versCourses([[recette(d.achats), db.pourEnfant]]);
   else if ('qui' in d) { db.pourEnfant = !!d.qui; tour = 0; garder(); dessiner(); }
   else if (d.choisir) choisirRepas(d.choisir);
   else if (d.deplanifier) { photo(); db.plan = db.plan.filter(x => x.id !== d.deplanifier); garder(); dessiner(); dire('Repas enlevé.', { annulable: true }); }

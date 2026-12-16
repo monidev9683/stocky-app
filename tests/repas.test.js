@@ -74,3 +74,11 @@ test('un seul plat et batch cooking', () => {
   assert.equal(RECETTES.filter(GENRES.unplat[1]).length, 10); assert.equal(RECETTES.filter(GENRES.batch[1]).length, 4);
   assert.ok(!RECETTES.filter(GENRES[''][1]).some(GENRES.batch[1]));
 });
+
+test('risotto : le riz ordinaire ne suffit pas, et les repas chers sont écartés', async () => {
+  const { estPasCher } = await import('../repas.js');
+  assert.equal(analyser(R('Risotto au parmesan'), S([['Riz', 2], ['Parmesan', 1]])).lignes[0].etat, 'manque');
+  assert.equal(analyser(R('Risotto au parmesan'), S([['Riz à risotto', 2], ['Parmesan', 1]])).manquent, 0);
+  for (const n of ['Risotto au parmesan', 'Pâtes au thon', 'Chili']) assert.ok(estPasCher(R(n)), n);
+  for (const n of ['Risotto aux crevettes', 'Risotto saumon et épinards', 'Agneau et semoule', 'Brochettes et riz']) assert.ok(!estPasCher(R(n)), n);
+});
