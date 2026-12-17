@@ -351,3 +351,9 @@ button:active,summary:active{transform:scale(.97)}
 .dictee{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px}.dictee.ecoute{background:var(--rouge);color:#fff;animation:bat 1s infinite alternate}
 .dire{flex-wrap:wrap}.dire label{flex:1 0 100%;color:#fff;font-size:.92rem;line-height:1.35}
 .regler{margin:0 0 14px}
+
+.bilan-prix{padding:1rem;margin:1rem 0;border:1px solid currentColor;border-radius:14px;overflow-wrap:anywhere}.bilan-prix summary{cursor:pointer;font-weight:700;padding:.6rem 0}.bilan-prix p{margin:.4rem 0}.ticket .tarif-ticket{align-self:center;font-weight:700}.ticket input{min-width:0}.prix-stocky{font-weight:700}
+
+.compte-haut>.carte,.carre .compte-haut>.carte:not(.moins){box-sizing:border-box;width:100%;max-width:380px;aspect-ratio:1.586;align-self:start;justify-self:center;min-height:min-content;overflow-wrap:anywhere}
+.compte-haut>.carte .reste{font-size:clamp(2rem,10vw,3rem)}
+#releves input[type=checkbox]{width:auto}
