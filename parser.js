@@ -15,7 +15,7 @@ const VIDES = new Set(('je j ai a as on nous tu il elle y en de d du des le la l
   'me m reste restent reste avons suis c n s se sa son ses tiens pris prise prises prendre utilise utilisee ' +
   'utiliser mange mangee manger bu boire sorti sortie consomme cuisine jete jetee fini finie finis termine ' +
   'terminee vide achete achetee acheter rachete rachetee racheter ramene ajoute ajouter recu depense depenser ' +
-  'faut faudrait manque besoin liste courses mettre mets ' +
+  'faut faudrait manque besoin liste courses mettre mets stock stocks etageres placards ' +
   'paye payee payer coute euro euros balle balles fois').split(' '));
 const racine = m => m.length > 3 ? m.replace(/[sx]$/, '') : m;
 const UNITES_R = new Set(UNITES.map(racine));
@@ -149,4 +149,45 @@ export function comprendre(texte, produits, enveloppes) {
     depense = { montant, enveloppe: ou || (enveloppes.includes(repli) ? repli : enveloppes[0]) };
   }
   return { actions, depense };
+}
+
+// Ce qu'on dicte pour la liste de courses. Le micro n'écrit pas de virgules : on coupe devant « du », « des », « 3 »…
+// « je veux prendre du lait des œufs et 3 pizzas » devient ['du lait', 'des œufs', '3 pizzas'].
+export function listeDictee(texte) {
+  let t = ' ' + String(texte).toLowerCase().replace(/’/g, "'").replace(/(\d),(\d)/g, '$1.$2').replace(/\s+/g, ' ').trim() + ' ';
+  const debut = /^\s*(?:alors|bon|euh|donc|et|s'il te plaît|stocky|ajoute[rz]?|rajoute[rz]?|mets?|mettre|note[rz]?|prend(?:s|re)?|acheter|achète|racheter|avoir|(?:je|j'|on|tu)\s?(?:veux|voudrais|aimerais|vais|dois|peux|veut|va|doit|prends?|ai besoin|a besoin)|il (?:me |nous )?(?:faut|faudrait|manque)|bien|aussi)(?=\s)/;
+  while (debut.test(t)) t = t.replace(debut, '');
+  t = t.replace(/\s(?:dans|sur|à) (?:ma|la|les|mes) (?:liste(?: de courses)?|courses)(?=\s)/g, ' ').replace(/\ss'il te plaît(?=\s)/g, ' ');
+  const nombre = '(?:\\d+(?:\\.\\d+)?|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|douze|quinze|vingt)';
+  t = t.replace(new RegExp(`([^\\s,;]+) (?=(?:du|de la|de l'|des|${nombre})[\\s']?)(?=(?:du|de la|des|${nombre})\\s|de l')`, 'g'), (m, avant) =>
+    new RegExp(`^(?:et|de|du|des|la|le|les|avec|sans|à|au|aux|pour|puis|${nombre})$`).test(avant) ? m : avant + ', ');
+  return t.split(/[,;]|\.\s|\set\s|\spuis\s|\sainsi que\s/).map(x => x.trim().replace(/^(?:et|puis|aussi)\s+/, '').replace(/\.$/, '')).filter(x => mots(x).length);
+}
+
+// « cherche les yaourts » devient « yaourts ».
+export const motCherche = t => String(t).toLowerCase().replace(/’/g, "'").trim().replace(/[.?!]+$/, '')
+  .replace(/^(?:(?:stocky|je|cherche[rz]?|trouve[rz]?|montre[rz]?|moi|où est|où sont|est-ce qu'il (?:reste|y a)|il reste|j'ai)\s+)+/, '').replace(/^(?:(?:du|de la|des|les?|la|une?|mon|ma|mes)\s+|de l'|l')/, '').trim();
+
+const nombres = t => ' ' + String(t).toLowerCase().replace(/’/g, "'").replace(/(\d)[\s\u00a0\u202f](\d{3})(?!\d)/g, '$1$2')
+  .replace(/(\d+)\s*(?:€|euros?|balles?)\s*(?:et\s+)?(\d{2})(?!\d)(?!\s*(?:€|euros?))/g, '$1.$2 € ').replace(/(\d),(\d)/g, '$1.$2').replace(/\s+/g, ' ').trim() + ' ';
+const nettoyer = t => t.replace(/€|\beuros?\b|\bballes?\b|par mois/g, ' ').replace(/\s+/g, ' ').trim()
+  .replace(/^(?:(?:et|puis|alors|euh|bon|j'ai|je|on a|paie|paye|payé|dépensé|mis|note[rz]?|ajoute[rz]?|une dépense|pour|en|de la|de l'|des|du|de|d'|chez|à|au|aux|les?|la|l'|mon|ma|mes|un|une|c'est|il y a|facture)(?:\s+|(?<='))|[,:;.]\s*)+/, '')
+  .replace(/(?:\s+(?:et|puis|c'est|ça fait|coûte|à|de|pour|est|sont|:))+$|[,:;.\s]+$/g, '').trim();
+
+// « 12 euros 50 de pharmacie hier »
+export function lireDepense(texte, enveloppes) {
+  let t = nombres(texte), jours = 0;
+  t = t.replace(/\s(avant-hier|avant hier|hier|aujourd'hui)(?=\s|[,.])/, (_, q) => { jours = /avant/.test(q) ? 2 : q === 'hier' ? 1 : 0; return ' '; });
+  const m = t.match(/(\d+(?:\.\d+)?)\s*(?:€|euros?|balles?)/) || t.match(/(\d+(?:\.\d+)?)/);
+  return { montant: m ? +m[1] : null, enveloppe: enveloppeDe(texte, enveloppes), jours, quoi: nettoyer(nettoyer(m ? t.replace(m[0], ' ') : t).replace(/^(?:€|euros?)\s*/, '')) };
+}
+// « loyer 800, électricité 120 et eau 40 », ou « 800 euros de loyer et 120 euros d'électricité »
+export function lireMontants(texte) {
+  const t = nombres(texte), l = [], devant = /^\s*(?:(?:et|alors|euh|j'ai|je paie|je paye)\s+)*\d/.test(t), re = /(\d+(?:\.\d+)?)\s*(?:€|euros?|balles?)?/g;
+  const trouves = [...t.matchAll(re)]; let fin = 0;
+  trouves.forEach((m, i) => {
+    const nom = nettoyer(devant ? t.slice(m.index + m[0].length, trouves[i + 1]?.index ?? t.length) : t.slice(fin, m.index)); fin = m.index + m[0].length;
+    if (nom) l.push({ nom, montant: +m[1] });
+  });
+  return l;
 }

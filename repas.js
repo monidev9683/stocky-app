@@ -4,7 +4,7 @@ import { norm, chercher } from './parser.js';
 // clé: [nom affiché, noms de produits qui conviennent, quantité utilisée par défaut]
 const PLAT_FAIT = /crepe|cake|croustillon|lumpia|^soupe|bouillon|epices?\b|en poudre|\bchips\b/;
 const ING = {
-  pates: ['pâtes', /^(pates|spaghetti|penne|pastine|macaroni|coquillettes|tagliatelles?|fusilli|farfalle)\b/], nouilles: ['nouilles', /nouilles/], riz: ['riz', /^riz\b/], semoule: ['semoule', /semoule|couscous/],
+  pates: ['pâtes', /^(pates|spaghetti|penne|pastine|macaroni|coquillettes|tagliatelles?|fusilli|farfalle|ditalini|kritharaki|orzo|pastina|petites pates|mini rigatoni|rigatoni)\b/], nouilles: ['nouilles', /nouilles/], riz: ['riz', /^riz\b/], semoule: ['semoule', /semoule|couscous/],
   pdt: ['pommes de terre', /^(pommes? de terre|patates?\b(?! douce))/], frites: ['frites', /frites/], croquettes: ['croquettes', /^croquettes?\b(?!.*(chat|chien))/], compote: ['compote', /compote/], pain: ['pain', /^(pain|baguette)\b/], farine: ['farine', /^farine/, 0], sucre: ['sucre', /^sucre/, 0], huile: ['huile', /^huile/, 0], levure: ['levure', /^(levure|poudre a lever|baking)/, 0],
   oeufs: ['œufs', /^oeufs?\b/, 4], lait: ['lait', /^lait\b/, .5], beurre: ['beurre', /^beurre$|^beurre (doux|sale|demi)/, 0], creme: ['crème', /^creme (fraiche|liquide|epaisse|entiere|legere)/], yaourt: ['yaourts', /^yaourts?\b/],
   fromage: ['fromage', /^(fromage(?! (blanc|fines))|gruyere|emmental|gouda|comte|mozzarella|parmesan|cheddar|tranches de fromage)/, 0],
@@ -20,12 +20,12 @@ const ING = {
   salade: ['salade', /^(salade|laitue|roquette|mache)/], mais: ['maïs', /^mais\b/], haricots: ['haricots en boîte', /^haricots?$|haricots? (blancs?|rouges?)|flageolets?/], poischiches: ['pois chiches', /pois chiches?/], lentilles: ['lentilles', /^lentilles?/],
   olives: ['olives', /^olives?/], ratatouille: ['ratatouille', /^ratatouille/], soupe: ['soupe', /^soupe/], pizza: ['pizza', /^pizzas?/], pommes: ['pommes', /^pommes?\b(?! de terre)/, 2], bananes: ['bananes', /^bananes?/, 2], citron: ['citron', /^citrons?\b/],
   rizrond: ['riz à risotto', /^riz\b.*(risotto|arborio|carnaroli|rond)|^(arborio|carnaroli)/], parmesan: ['parmesan', /^(parmesan|grana|pecorino)/, 0], mozzarella: ['mozzarella', /^mozzarella/],
-  saumon: ['saumon', /saumon/], crevettes: ['crevettes', /crevettes|scampis?/], bouillon: ['bouillon', /bouillon/, 0]
+  saumon: ['saumon', /saumon/], cerises: ['cerises au sirop', /^(bocal de )?cerises?\b/], poires: ['poires', /^poires?\b/, 2], fruits: ['fruits', /^(peches?|nectarines?|abricots?|prunes?|framboises?|myrtilles?|mures|fraises?|ananas|fruits (des bois|rouges|au sirop))\b/], chocolat: ['chocolat noir', /^(tablettes? de )?chocolat\b(?!.*(poudre|chaud|lait a boire|boisson|glace))/], saintjacques: ['noix de Saint-Jacques', /saint.?jacques/, 6], chorizo: ['chorizo', /^chorizo/], crevettes: ['crevettes', /crevettes|scampis?/], bouillon: ['bouillon', /bouillon/, 0], bouillonpoule: ['cubes de bouillon de poule', /bouillon(?!.*(legumes|boeuf|poisson))/, 0], kiri: ['portions de Kiri', /kiri|vache qui rit|maredsous|fromages? fondus?/, 2]
 };
 const LEGUME = 'brocoli|harverts|carottes|courgettes|choufleur|epinards|surgeles|poireaux|choux|poivron|champignons|navets|ratatouille';
 ING.legume = ['un légume', null];
 // Produits précis : si l'enfant accepte le riz, il accepte aussi le riz à risotto.
-const COMME = { rizrond: 'riz', parmesan: 'fromage', mozzarella: 'fromage', saumon: 'poisson', crevettes: 'fruitsdemer' };
+const COMME = { rizrond: 'riz', parmesan: 'fromage', mozzarella: 'fromage', saumon: 'poisson', crevettes: 'fruitsdemer', saintjacques: 'fruitsdemer', chorizo: 'saucisses' };
 
 // Quantités : pour 4 personnes. Elles sont écrites pour la lecture, le stock ne les calcule pas.
 // « a|b » : l'un ou l'autre. « ? » à la fin : facultatif. « * » à la fin : mixé dans la sauce, donc invisible.
@@ -33,6 +33,51 @@ const R = (nom, dessin, temps, ing, etapes, epices, quantites) => ({ id: norm(no
 // Tous les risottos ont la même base. « avant » : ce qu'on cuit à part. « fin » : ce qu'on ajoute au riz cuit.
 const RISOTTO = (nom, dessin, temps, ing, fin, avant, epices, quantites) => R(nom, dessin, temps, ing, `${avant} Compte 75 g de riz rond et 25 cl de bouillon chaud par personne. Ne rince pas le riz. Fais-le revenir 2 minutes dans un peu d'huile${ing.includes('oignon') ? ", avec l'oignon haché" : ''}. ${ing.includes('saucetomate') ? 'Ajoute la sauce tomate ou les tomates en dés. ' : ''}Verse le bouillon louche par louche, en remuant, pendant environ 18 minutes : attends qu'il soit absorbé avant d'en remettre. ${fin}`.trim(), epices, `300 g de riz rond, 1 litre de bouillon, ${quantites}`);
 export const RECETTES = [
+  R('Pastina', '🍲', 15, 'pates bouillonpoule kiri|fromage?',
+    "Mets 1,5 à 2 litres d'eau à chauffer avec les 2 cubes de bouillon de poule. Quand l'eau bout, ajoute les petites pâtes grecques. Laisse cuire le temps indiqué sur le paquet. Ne vide pas l'eau : c'est le bouillon. Sers dans une assiette creuse ou un grand bol. À ma façon : écrase 2 portions de Kiri dans ton bol. Sinon, mets le fromage que tu veux : une grosse cuillère à soupe de crème de Maredsous, du cheddar, ou rien du tout.",
+    "le bouillon suffit, goûte avant de saler",
+    "1,5 à 2 litres d'eau, 2 cubes de bouillon de poule, 250 g de petites pâtes grecques, 2 portions de Kiri par bol ou le fromage de ton choix"),
+  // Sans viande ni poisson, avec ce qu'il y a dans la liste de départ.
+  R('Curry de lentilles', '🍛', 40, 'riz lentilles saucetomate oignon ail? carottes? creme?',
+    "Fais revenir l'oignon et l'ail avec un peu d'huile et le curry. Ajoute les lentilles rincées, la sauce tomate et deux fois leur volume d'eau. Laisse mijoter environ 25 minutes, jusqu'à ce que les lentilles soient tendres, et rajoute de l'eau s'il en manque. Ajoute un peu de crème à la fin, si tu en as. Sers avec le riz.",
+    "curry, sel, poivre",
+    "300 g de lentilles, 300 g de riz, 40 cl de sauce tomate, 1 oignon, 1 gousse d'ail"),
+  R('Curry de pois chiches', '🍛', 25, 'riz poischiches saucetomate oignon epinards? creme?',
+    "Fais revenir l'oignon avec un peu d'huile et le curry. Ajoute les pois chiches rincés et la sauce tomate. Laisse mijoter 15 minutes. Ajoute les épinards et la crème, si tu en as, et réchauffe 5 minutes. Sers avec le riz.",
+    "curry, sel, poivre",
+    "2 boîtes de pois chiches, 300 g de riz, 40 cl de sauce tomate, 1 oignon"),
+  R('Chili sans viande', '🍲', 35, 'riz haricots saucetomate oignon mais? poivron?',
+    "Fais revenir l'oignon et le poivron avec un peu d'huile et le paprika. Ajoute les haricots rincés, le maïs et la sauce tomate. Laisse mijoter 20 minutes. Goûte, sale et poivre. Sers avec le riz.",
+    "paprika, cumin, sel, poivre",
+    "2 boîtes de haricots rouges, 1 petite boîte de maïs, 300 g de riz, 50 cl de sauce tomate, 1 oignon, 1 poivron"),
+  R('Œufs à la tomate', '🍳', 25, 'oeufs saucetomate oignon poivron? pain?',
+    "Fais revenir l'oignon et le poivron avec un peu d'huile. Ajoute la sauce tomate et le paprika, et laisse mijoter 10 minutes. Creuse des petits trous dans la sauce et casse un œuf dans chacun. Couvre et cuis 6 à 8 minutes, jusqu'à ce que le blanc soit bien pris. Sers avec du pain.",
+    "paprika, sel, poivre",
+    "8 œufs, 60 cl de sauce tomate, 1 oignon, 1 poivron, du pain"),
+  R('Couscous aux légumes', '🍲', 40, 'semoule poischiches carottes|courgettes|navets saucetomate? oignon?',
+    "Fais revenir l'oignon avec un peu d'huile, le paprika et le curry. Ajoute les légumes en morceaux et un peu de sauce tomate, puis couvre d'eau. Laisse mijoter environ 25 minutes, jusqu'à ce que les légumes soient tendres. Ajoute les pois chiches 5 minutes avant la fin. Sers sur la semoule.",
+    "paprika, curry ou ras el hanout, sel, poivre",
+    "300 g de semoule, 800 g de légumes, 1 boîte de pois chiches, 20 cl de sauce tomate, 1 oignon"),
+  R('Nouilles sautées aux légumes', '🍜', 20, `nouilles ${LEGUME} oeufs? oignon? ail?`,
+    "Cuis les nouilles comme indiqué sur le paquet, puis égoutte-les. Fais sauter les légumes en petits morceaux à feu vif, avec un peu d'huile, pendant 8 à 10 minutes. Pousse-les sur le côté, casse les œufs dans la poêle et brouille-les. Ajoute les nouilles et mélange 2 minutes.",
+    "sauce soja si tu en as, sel, poivre",
+    "300 g de nouilles, 600 g de légumes, 4 œufs, 1 oignon"),
+  R('Galettes de pommes de terre et de légumes', '🥔', 35, 'pdt carottes|courgettes oeufs farine oignon? fromage?',
+    "Râpe les pommes de terre, les légumes et l'oignon. Presse-les bien dans un torchon propre pour enlever l'eau. Mélange avec les œufs, la farine, le sel et le poivre. Fais chauffer de l'huile dans une poêle et dépose des petits tas aplatis. Cuis 4 à 5 minutes de chaque côté, jusqu'à ce que ce soit bien doré.",
+    "sel, poivre, herbes de Provence",
+    "800 g de pommes de terre, 300 g de carottes ou de courgettes, 2 œufs, 4 cuillères à soupe de farine, 1 oignon"),
+  R('Pâtes bolognaise de lentilles', '🍝', 40, 'pates lentilles saucetomate oignon carottes? ail? fromage?',
+    "Fais revenir l'oignon, l'ail et les carottes en tout petits dés, avec un peu d'huile. Ajoute les lentilles rincées, la sauce tomate et deux fois le volume des lentilles en eau. Laisse mijoter environ 25 minutes, jusqu'à ce que les lentilles soient tendres. Mélange avec les pâtes et ajoute du fromage au moment de servir.",
+    "herbes de Provence, sel, poivre",
+    "400 g de pâtes, 250 g de lentilles, 50 cl de sauce tomate, 2 carottes, 1 oignon, 1 gousse d'ail"),
+  R('Soupe minestrone à ma sauce', '🍲', 60, `pates saucetomate ${LEGUME} oignon pdt? haricots? petitspois? fromage?`,
+    "Prends tous les légumes que tu as, même les fonds de placard : carottes, courgettes, brocoli, chou-fleur, poireau, petits pois. Tout est au choix. Coupe-les en petits morceaux, avec les oignons blancs et quelques petits dés de pommes de terre. Mets-les dans une grande casserole avec le coulis de tomates. Ajoute la même quantité d'eau que de coulis. Laisse mijoter 30 à 45 minutes, pour que tout prenne bien le goût, et rajoute de l'eau s'il en manque. Vers la fin, ajoute les haricots rouges égouttés et les petites pâtes, et compte le temps indiqué sur le paquet de pâtes. Goûte, puis ajoute les épices que tu aimes. Quand c'est cuit, arrête le feu. Le fromage se met à la fin, dans l'assiette, jamais pendant la cuisson : du gruyère, de la mozzarella, ou rien du tout. C'est encore meilleur le lendemain : laisse tiédir, puis range la soupe au frigo dans les deux heures.",
+    "sel, poivre, paprika, herbes de Provence, basilic (au choix)",
+    "800 g de légumes au choix, 2 oignons blancs, 2 petites pommes de terre, 70 cl de coulis de tomates, 70 cl d'eau, 150 g de petites pâtes (ditalini), 1 boîte de haricots rouges, 100 g de gruyère ou de mozzarella si tu veux"),
+  R('Saint-Jacques, chorizo et purée de petits pois', '🐟', 25, 'saintjacques chorizo petitspois',
+    "Cuis les petits pois surgelés dans de l'eau avec un peu de sel. Une fois cuits, égoutte-les et mixe-les, avec un peu de sel et de poivre. Reste léger : le chorizo donne déjà du goût. Pendant ce temps, coupe le chorizo en dés et fais-le bien griller à la poêle. Réserve les dés et garde l'huile qu'il a rendue. Dans la même poêle, snacke les noix de Saint-Jacques. Dans l'assiette, mets la purée au fond, puis les dés de chorizo, et pose les noix de Saint-Jacques dessus. Termine avec un filet d'huile de chorizo.",
+    "sel, poivre",
+    "24 à 32 noix de Saint-Jacques (6 à 8 par personne), 800 g de petits pois surgelés, 150 g de chorizo"),
   R('Pâtes bolo aux légumes cachés', '🍝', 45, 'pates hache|bolo saucetomate carottes|courgettes|surgeles|poivron* fromage?',
     "Cuis les légumes 15 à 20 minutes, jusqu'à ce qu'ils soient tendres. Mixe-les avec la sauce tomate pour qu'elle soit bien lisse. Cuis la viande 8 à 10 minutes avec l'ail, du sel et du poivre. Ajoute la sauce et l'origan, puis laisse mijoter 10 minutes. Goûte, resale si besoin et sers sur les pâtes.",
     "sel, poivre, ail, origan ou basilic",
@@ -259,6 +304,14 @@ export const RECETTES = [
     "Bats les œufs avec le lait. Si tu aimes, ajoute un peu de sucre et de cannelle. Trempe chaque tranche 20 à 30 secondes de chaque côté : plus le pain est rassis, plus il peut tremper. Fais dorer à la poêle avec un peu de beurre, 3 minutes de chaque côté. Sers chaud (facultatif : tartine-le de choco ou de confiture, avec un bol de lait ou de chocolat chaud).",
     "cannelle ou vanille, si tu aimes",
     "8 tranches de pain, 3 œufs, 30 cl de lait, 1 cuillère à soupe de sucre (facultatif), une pincée de cannelle (facultatif), 20 g de beurre"),
+  { ...R('Soan Cake', '🍫', 90, 'farine sucre oeufs beurre levure chocolat',
+    "Mélange le beurre bien mou avec le sucre et le sucre vanillé. Ajoute les œufs un par un, puis la farine, la levure et 3 cuillères à soupe de poudre d'amande. Mélange bien. Fais fondre la moitié de la tablette de chocolat noir, puis verse-la dans la pâte. Mélange aussi de la brésilienne dans la pâte (des éclats de noisettes caramélisés). Mets la pâte dans un moule beurré. Cuis 40 à 50 minutes à 180 °C, chaleur tournante. Surveille la fin de la cuisson : le gâteau est cuit quand la lame d'un couteau ressort sèche. Sors le gâteau et laisse-le refroidir légèrement. Fais fondre le reste du chocolat, ou plus si tu veux. Verse-le sur le gâteau pour le couvrir complètement, le dessus et tout le tour. Mets-le 5 à 10 minutes au congélateur : le chocolat doit durcir un peu, mais pas trop, pour que la déco colle. Décore avec des M&M's ou des Smarties, et encore de la brésilienne. Laisse bien refroidir, le temps que le chocolat durcisse, puis sers. Allergies : ce gâteau contient du blé, des œufs, du lait, des amandes et des noisettes. Certains M&M's contiennent aussi des cacahuètes.",
+    "sucre vanillé, poudre d'amande",
+    "250 g de farine, 230 g de sucre, 250 g de beurre, 4 œufs, 1 paquet de sucre vanillé, 1 paquet de levure chimique, 3 cuillères à soupe de poudre d'amande, 1 tablette de chocolat noir ou d'un autre chocolat (la moitié dans la pâte et le reste pour couvrir), 1 paquet de M&M's ou de Smarties, un peu de brésilienne pour la pâte et pour la déco"), pour: 'Pour un gâteau entier' }, // le quatre-quarts au chocolat de Soan
+  { ...R('Cake aux cerises de ma mère', '🍒', 65, 'farine sucre oeufs beurre levure cerises|pommes|poires|fruits',
+    "Mélange la farine, le sucre, le sucre vanillé, la levure, les œufs et le beurre bien mou. Verse la pâte dans un moule beurré. Vide le sirop du bocal de cerises et égoutte-les bien. Mets les cerises dans la pâte et mélange. À la place des cerises, tu peux mettre des morceaux de pommes, de poires, ou les fruits que tu veux. Cuis 40 à 50 minutes à 180 °C. Surveille la fin de la cuisson : le gâteau est cuit quand la lame d'un couteau ressort sèche.",
+    "sucre vanillé",
+    "250 g de farine, 250 g de sucre, 250 g de beurre, 4 œufs, 1 sachet de sucre vanillé, 1 sachet de levure chimique, 1 bocal de cerises au sirop ou les fruits de ton choix"), pour: 'Pour un gâteau entier' },
   R('Gâteau au yaourt', '🍰', 50, 'yaourt farine sucre oeufs huile levure',
     "Garde le pot de yaourt pour mesurer. Mélange 1 yaourt, 2 pots de sucre, 3 pots de farine, 3 œufs et un demi-pot d'huile. Ajoute un sachet de levure, une pincée de sel et la vanille. Cuis 35 minutes au four à 180 °C.",
     "vanille ou zeste de citron, une pincée de sel",
@@ -272,31 +325,35 @@ export const RECETTES = [
     "cannelle, si tu aimes",
     "4 pommes, 4 cuillères à café de sucre ou 20 g de beurre, une pincée de cannelle (facultatif)")
 ];
-const DOUCEURS = ['crepes', 'pain-perdu', 'gateau-au-yaourt', 'compote-de-pommes-maison', 'pommes-au-four'];
+const DOUCEURS = ['soan-cake', 'cake-aux-cerises-de-ma-mere', 'crepes', 'pain-perdu', 'gateau-au-yaourt', 'compote-de-pommes-maison', 'pommes-au-four'];
 export const estDouceur = r => DOUCEURS.includes(r.id);
 const UN_PLAT = ['plaque-de-legumes-rotis', 'plaque-vide-frigo-au-poulet', 'poulet-pommes-de-terre-et-carottes-au-four', 'pates-tout-en-un-a-la-tomate', 'riz-au-poulet-dans-une-seule-casserole', 'saucisses-pommes-de-terre-et-poivrons-au-four', 'poisson-courgettes-et-tomates-au-four', 'gratin-de-pates-sans-precuisson', 'chili-et-riz-dans-une-seule-casserole', 'lentilles-saucisses-et-carottes'];
 export const estBatch = r => r.id.startsWith('batch-cooking');
+// Végétarien : ni viande ni poisson, même en option. Les pizzas du commerce n'y sont pas, on ne sait pas ce qu'il y a dessus.
+const ANIMAL = new Set(['jambon', 'lardons', 'poulet', 'hache', 'saucisses', 'boudins', 'agneau', 'porc', 'pita', 'bolo', 'panes', 'poisson', 'poissonpane', 'thon', 'sardines', 'fruitsdemer', 'saumon', 'crevettes', 'saintjacques', 'chorizo', 'pizza', 'bouillonpoule']);
+export const estVege = r => !r.perso && !r.ing.some(x => x.replace(/[?*]$/, '').split('|').some(c => ANIMAL.has(c)));
 // Types de repas : nom affiché et recettes concernées. Les desserts ne sont pas proposés comme repas.
 export const GENRES = {
   '': ['Tout', r => !estDouceur(r) && !estBatch(r)], // une session de batch cooking n'est pas une idée pour ce soir
+  vege: ['Végétarien', r => !estDouceur(r) && !estBatch(r) && estVege(r)],
   unplat: ['Tout-en-un', r => UN_PLAT.includes(r.id)],
   batch: ['Batch cooking', estBatch],
   vite: ['Vite fait', r => !estDouceur(r) && r.temps <= 20],
   risotto: ['Risottos', r => /risotto/i.test(r.nom)],
   four: ['Au four ou mijoté', r => !estDouceur(r) && !estBatch(r) && /\bfour\b|mijot|gratin|stoemp|hachis/i.test(`${r.nom} ${r.etapes}`)],
-  leger: ['Salades et soupes', r => /salade de|soupe|tartin|omelette|ratatouille/i.test(r.nom)],
+  leger: ['Salades et soupes', r => /salade de|soupe|pastina|tartin|omelette|ratatouille/i.test(r.nom)],
   douceur: ['Goûter et dessert', estDouceur],
   perso: ['Mes repas', r => !!r.perso]
 };
 
 // Repas pas chers : aucun ingrédient obligatoire parmi ceux qui font vite monter le ticket.
-const CHERS = ['poisson', 'saumon', 'crevettes', 'fruitsdemer', 'agneau', 'porc', 'pita', 'asperges'];
+const CHERS = ['poisson', 'saumon', 'crevettes', 'fruitsdemer', 'saintjacques', 'agneau', 'porc', 'pita', 'asperges'];
 export const estPasCher = r => !!r.perso || !r.ing.some(x => !/[?*]$/.test(x) && x.split('|').every(c => CHERS.includes(c)));
 
 const VIANDES = ['jambon', 'lardons', 'poulet', 'hache', 'saucisses', 'boudins', 'agneau', 'porc', 'pita', 'bolo', 'panes'];
 const GROUPES = {
   feculent: ['pates', 'nouilles', 'riz', 'rizrond', 'semoule', 'pdt', 'frites', 'croquettes', 'pain', 'farine', 'pizza'],
-  proteine: [...VIANDES, 'poisson', 'poissonpane', 'thon', 'sardines', 'fruitsdemer', 'saumon', 'crevettes', 'oeufs', 'lentilles', 'poischiches'],
+  proteine: [...VIANDES, 'poisson', 'poissonpane', 'thon', 'sardines', 'fruitsdemer', 'saumon', 'crevettes', 'saintjacques', 'chorizo', 'oeufs', 'lentilles', 'poischiches'],
   legume: [...LEGUME.split('|'), 'tomates', 'saucetomate', 'concombre', 'salade', 'mais', 'haricots', 'aubergine', 'potiron', 'asperges', 'petitspois', 'soupe', 'oignon'],
   fruit: ['compote', 'pommes', 'bananes']
 };

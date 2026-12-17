@@ -338,3 +338,14 @@ button:active,summary:active{transform:scale(.97)}
 .carre .plein:hover{box-shadow:inset 0 0 0 2px var(--metal),0 5px 14px #0004}
 .carre .bas button:not([aria-current=page]):hover{box-shadow:inset 0 -3px var(--reflet);color:#fff}
 }
+.combien{display:flex;align-items:center;gap:2px;flex:none}
+.combien button{width:40px;height:44px;border-radius:10px;background:var(--blanc);border:1.5px solid var(--encre);font-size:22px;font-weight:700;line-height:1;touch-action:manipulation}
+.combien button:active{background:var(--cuivre);color:#fff}.combien button:disabled{opacity:.35}
+.combien span{width:60px;text-align:center}
+.combien input{width:100%;height:30px;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:1.1rem;font-weight:800;text-align:center;font-variant-numeric:tabular-nums}
+.combien small{font-size:.74rem;line-height:1.1;overflow-wrap:anywhere}
+.carre .combien button{border:1px solid var(--trait);border-radius:4px;font-weight:500}
+@media(max-width:479px){.liste li:has(.combien){flex-wrap:wrap;gap:4px 10px}.liste li:has(.combien) label{flex-basis:100%}.combien{margin-left:auto}}
+.outils .dicter{flex:none}.dicter{background:var(--blanc)}
+.vocal{display:flex;gap:8px;align-items:center}.vocal input,.vocal textarea{flex:1;min-width:0}
+.dictee{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px}.dictee.ecoute{background:var(--rouge);color:#fff;animation:bat 1s infinite alternate}
