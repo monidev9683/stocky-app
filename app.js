@@ -12,7 +12,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const eur = n => new Intl.NumberFormat('fr-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: n % 1 ? 2 : 0 }).format(n);
 const signe = n => n ? (n > 0 ? '+ ' : '− ') + eur(Math.abs(n)) : eur(0);
-const num = n => new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 2 }).format(n);
+const num = n => new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 3 }).format(n);
 const net = n => Math.max(0, Math.round(n * 100) / 100);
 const lireNombre = v => { const n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
 const jour = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -42,6 +42,57 @@ const neuf = () => ({
 const COMMUNE = 'Hygiène et ménage';
 const separer = l => l.some(e => e.nom === COMMUNE) && !l.some(e => e.nom === 'Hygiène' || e.nom === 'Ménage')
   ? l.flatMap(e => e.nom === COMMUNE ? [{ nom: 'Hygiène', prevu: Math.ceil(e.prevu / 2) }, { nom: 'Ménage', prevu: net(e.prevu - Math.ceil(e.prevu / 2)) }] : e) : l;
+// Prix du ticket liés à la dépense : annuler une dépense retire ses prix.
+function articlesValides(liste) {
+  return Array.isArray(liste) ? liste.filter(l=>l && typeof l.produit==='string' && Number.isFinite(l.quantite) && l.quantite>0 && Number.isFinite(l.total) && l.total>0)
+    .map(l=>({produit:l.produit,nom:String(l.nom||''),unite:String(l.unite||''),quantite:l.quantite,total:l.total})) : [];
+}
+function tarif(l) {
+  const poids=['g','kg'].includes(l.unite);
+  return {unite:poids?'kg':l.unite || 'unité',prix:l.total/(l.unite==='g'?l.quantite/1000:l.quantite)};
+}
+function prixConnus(depenses) {
+  const index=new Map();
+  for(const d of depenses) for(const l of d.articles||[]){
+    const {prix,unite}=tarif(l),magasin=d.magasin||'Magasin non précisé', cle=norm(magasin)+'|'+unite;
+    if(!index.has(l.produit))index.set(l.produit,new Map());
+    const m=index.get(l.produit);
+    if(!m.has(cle)||m.get(cle).date<=d.date)m.set(cle,{prix,unite,magasin,date:d.date,nom:l.nom});
+  }
+  return index;
+}
+function estimer(p,index,magasin,quantite) {
+  const unite=p.unite==='g'?'kg':p.unite||'unité';
+  const offres=[...(index.get(p.id)?.values()||[])].filter(x=>x.unite===unite).sort((a,b)=>b.date.localeCompare(a.date));
+  const choisi=magasin||decouper(p.magasin||'')[0];
+  const offre=choisi?offres.find(x=>norm(x.magasin)===norm(choisi)):offres[0];
+  return {offres,cout:offre?Math.round(offre.prix*(p.unite==='g'?quantite/1000:quantite)*100)/100:null};
+}
+function prevision(liste){
+  const index=prixConnus(db.depenses), lignes=new Map();let total=0,inconnus=0;
+  for(const p of liste){
+    const {offres,cout}=estimer(p,index,db.magasin,aPrendre(p));
+    if(cout==null)inconnus++;else total+=cout;
+    lignes.set(p.id,'<small class="prix-stocky">'+(cout==null?'Prix inconnu':esc(eur(cout))+' estimés')+'</small>'+offres.map(o=>'<small>'+esc(o.magasin)+' · '+esc(eur(o.prix))+' / '+esc(o.unite)+' · '+esc(o.date.split('-').reverse().join('/'))+'</small>').join(''));
+  }
+  const reste=db.budget.revenus?calcul().reste-total:null;
+  const note=inconnus?' · '+inconnus+' sans prix, exclus du calcul.':'';
+  const solde=reste==null?'':reste<-.004?'Dépassement de '+eur(-reste):'Budget restant après estimation : '+eur(Math.max(0,reste));
+  const resume='<section class="bilan-prix" aria-live="polite"><b>'+ (inconnus?'Sous-total connu':'Liste estimée')+' · '+eur(total)+'</b><p>'+esc(solde)+esc(note)+'</p><small>Derniers prix relevés par magasin. Les promotions et les prix en rayon peuvent varier.</small></section>';
+  return {resume,lignes};
+}
+function promos(mag){
+ const lien=[['aldi','https://www.aldi.be/fr/offres.html'],['delhaize','https://www.delhaize.be/fr/promotions'],['carrefour','https://www.carrefour.be/fr/folders'],['colruyt','https://www.colruyt.be/fr/depliants?folder=depliant']].find(([nom])=>norm(mag||'').includes(nom));
+ return lien?'<a target="_blank" rel="noopener noreferrer" href="'+lien[1]+'">Voir les promos de l’enseigne ↗</a>':'';
+}
+function historiquePrix(){
+  const p=db.depenses.filter(d=>d.articles?.length).sort((a,b)=>b.date.localeCompare(a.date));
+  if(!p.length)return '';
+  return '<details class="bilan-prix"><summary>Tickets par magasin ('+p.length+')</summary>'+p.sort((a,b)=>(a.magasin||'').localeCompare(b.magasin||'')).map(d=>'<details><summary>'+esc(d.magasin||'Magasin non précisé')+' · '+esc(d.date.split('-').reverse().join('/'))+' · '+eur(d.montant)+'</summary>'+promos(d.magasin)+d.articles.map(l=>{
+    const t=tarif(l);return '<p><b>'+esc(l.nom)+'</b> · '+num(l.quantite)+' '+esc(l.unite)+' · '+eur(l.total)+'<br>'+eur(t.prix)+' / '+esc(t.unite)+'</p>';
+  }).join('')+'</details>').join('')+'</details>';
+}
+
 function valider(d) {
   if (!d || !Array.isArray(d.produits)) throw new Error('format');
   const b = d.budget || {}, base = neuf();
@@ -50,10 +101,10 @@ function valider(d) {
     version: 1,
     avant: d.avant && Array.isArray(d.avant.produits) ? valider({ ...d.avant, avant: null }) : null, // le vrai Stocky, mis de côté pendant l'exemple
     produits: d.produits.filter(p => p && p.nom).map(p => ({
-      id: String(p.id || id()).replace(/[^\w-]/g, ''), nom: String(p.nom), q: p.q == null || !Number.isFinite(+p.q) ? null : net(+p.q), min: net(n(p.min)),
+      id: String(p.id || id()).replace(/[^\w-]/g, ''), nom: String(p.nom), q: p.q == null || !Number.isFinite(+p.q) ? null : p.unite === "kg" ? Math.max(0,Math.round(+p.q*1000)/1000) : net(+p.q), min: net(n(p.min)),
       unite: String(p.unite || ''), lieu: LIEUX.includes(p.lieu) ? p.lieu : lieuPour(p.nom, p.rayon), rayon: String(p.rayon || 'Divers'),
       magasin: String(p.magasin || ''), note: String(p.note || ''), dessin: String(p.dessin || '').slice(0, 16), perime: estJour(p.perime) ? p.perime : '', voulu: p.voulu ? Math.max(1, n(+p.voulu)) : 0, prendre: net(n(p.prendre)) })),
-    depenses: (Array.isArray(d.depenses) ? d.depenses : []).map(x => ({ id: String(x.id || id()).replace(/[^\w-]/g, ''), date: String(x.date), montant: n(x.montant), enveloppe: x.enveloppe === COMMUNE ? 'Hygiène' : String(x.enveloppe), quoi: String(x.quoi || '') })),
+    depenses: (Array.isArray(d.depenses) ? d.depenses : []).map(x => ({ id: String(x.id || id()).replace(/[^\w-]/g, ''), date: String(x.date), montant: n(x.montant), enveloppe: x.enveloppe === COMMUNE ? 'Hygiène' : String(x.enveloppe), quoi: String(x.quoi || ''), magasin:String(x.magasin||''), articles:articlesValides(x.articles) })),
     panier: Array.isArray(d.panier) ? d.panier.map(String) : [],
     magasins: Array.isArray(d.magasins) ? d.magasins.map(String) : [], magasin: String(d.magasin || ''),
     rayons: Array.isArray(d.rayons) ? d.rayons.map(String) : [], rayon: String(d.rayon || ''),
@@ -254,15 +305,77 @@ function ecouterPhrase(texte, brut, pourListe = false) {
 }
 
 /* ---------- vues ---------- */
+function choixUnite(u=''){
+  return [...new Set(['','kg','g','bouteille','boîte','paquet','L','mL',u])].map(x=>'<option value="'+esc(x)+'" '+(x===u?'selected':'')+'>'+esc(x||'Unité (pièce)')+'</option>').join('');
+}
+function facteur(a,b){
+  if(a===b)return 1;
+  if(a==='kg'&&b==='g')return 1000;
+  if(a==='g'&&b==='kg')return .001;
+  return null;
+}
+function convertirChamp(champ,a,b){
+  const k=facteur(a,b),q=lireNombre(champ.value);
+  if(k&&q!=null)champ.value=String(Math.round(q*k*1000)/1000).replace('.',',');
+}
+function etiquettes(texte){
+  const catalogue=[...db.produits,...manquants(db.produits)], resultat=new Map();
+  for(const ligne of texte.split(/\n/)){
+    const motsLus=' '+norm(ligne).replace(/[^a-z0-9]+/g,' ')+' ';
+    const trouve=catalogue.filter(p=>norm(p.nom).length>=3&&motsLus.includes(' '+norm(p.nom).replace(/[^a-z0-9]+/g,' ')+' ')).sort((a,b)=>b.nom.length-a.nom.length)[0];
+    if(trouve)resultat.set(norm(trouve.nom),trouve);
+  }
+  return [...resultat.values()];
+}
+function inventaire(){
+  ouvrir(`<h2>Inventaire photo</h2><form><p>Photographie une étagère de près, noms bien visibles. Stocky lit les étiquettes connues sur cet appareil. Vérifie le nombre de produits et ajoute ceux sans étiquette.</p>
+  <label>Où sont les produits ?<select name="endroit">${options(LIEUX,'Placard')}</select></label>
+  <label>Prendre une photo<input type="file" capture="environment" accept="image/*" name="camera"></label>
+  <label>Choisir une image<input type="file" accept="image/*" name="galerie"></label>
+  <p id="etat" role="status"></p><ul class="ticket" id="releves"></ul><button type="button" class="second" id="plusInv">Ajouter une ligne</button>
+  <p>Les quantités indiquées remplacent le stock des produits cochés. Aucun achat ne sera compté.</p>${pied('Enregistrer mon inventaire')}</form>`,(d,f)=>{
+    const lignes=[],vus=new Set();
+    for(const li of f.querySelectorAll('#releves li')){
+      if(!li.querySelector('input').checked)continue;
+      const [nomChamp,qChamp]=li.querySelectorAll('input:not([type=checkbox])'),[u,lieu]=li.querySelectorAll('select');
+      const nom=nomChamp.value.trim(),q=lireNombre(qChamp.value),cle=norm(nom),p=db.produits.find(x=>norm(x.nom)===cle);
+      const k=p?.unite?facteur(u.value,p.unite):1;
+      if(!cle||vus.has(cle)||!(q>0)||!k){$('#etat').textContent='Vérifie les doublons, les quantités et les unités du stock existant.';nomChamp.focus();return false}
+      vus.add(cle);
+      const modele=listeDeDepart().find(x=>norm(x.nom)===cle);
+      lignes.push({p,v:{nom,q:Math.round(q*k*1000)/1000,unite:p?.unite||u.value,lieu:lieu.value,rayon:p?.rayon||modele?.rayon||'Divers'}});
+    }
+    if(!lignes.length){$('#etat').textContent='Ajoute ou coche un produit.';return false}
+    photo();
+    for(const {p,v} of lignes)if(p)Object.assign(p,v);else db.produits.push({id:id(),min:0,magasin:'',dessin:'',note:'',voulu:0,...v});
+    dire('Inventaire enregistré.',{annulable:true});
+  });
+  const f=boite.querySelector('form');
+  function ligne(p={}){
+    const li=document.createElement('li'),existe=db.produits.includes(p);
+    li.innerHTML=`<label><input type="checkbox" checked> Ranger ${existe?'· stock actuel '+esc(String(p.q??'?'))+' '+esc(p.unite):''}</label><label>Produit<input value="${esc(p.nom||'')}"></label><div><label>Quantité<input inputmode="decimal" value="${p.unite==='g'||p.unite==='kg'?'':'1'}"></label><label>Unité<select>${choixUnite(p.unite)}</select></label></div><label>Endroit<select>${options(LIEUX,f.elements.endroit.value)}</select></label>`;
+    $('#releves').append(li);
+    const u=li.querySelector('select');let ancien=u.value;
+    u.onchange=()=>{convertirChamp(li.querySelector('[inputmode]'),ancien,u.value);ancien=u.value};
+  }
+  $('#plusInv').onclick=()=>ligne();
+  f.elements.camera.onchange=f.elements.galerie.onchange=e=>lirePhoto(e.target.files[0],texte=>{
+    const candidats=etiquettes(texte);
+    const connus=new Set([...f.querySelectorAll('#releves input:not([type]):not([inputmode])')].map(x=>norm(x.value)));
+    const nouveaux=candidats.filter(p=>!connus.has(norm(p.nom)));
+    nouveaux.forEach(ligne);
+    $('#etat').textContent=nouveaux.length?nouveaux.length+' proposition(s). Vérifie les quantités.':'Aucune nouvelle étiquette connue. Essaie de plus près ou ajoute une ligne.';
+  });
+}
 function vueStock() {
   if (!db.produits.length) return `<div class="vide"><h2 style="margin:0">Tes étagères sont vides</h2>
     <p>Pars d'une liste de produits courants, ajoute les tiens ou importe une sauvegarde.</p>
-    <div class="rang"><button class="plein" data-act="base">Prendre la liste de départ</button><button class="lien" data-act="ajout">Ajouter un produit</button><button class="lien" data-act="import">Importer une sauvegarde</button><button class="lien" data-act="exemple">Voir un exemple</button></div></div>`;
+    <div class="rang"><button class="second" data-act="inventaire">Inventaire photo</button><button class="plein" data-act="base">Prendre la liste de départ</button><button class="lien" data-act="ajout">Ajouter un produit</button><button class="lien" data-act="import">Importer une sauvegarde</button><button class="lien" data-act="exemple">Voir un exemple</button></div></div>`;
   const f = norm(filtre.trim()).split(/\s+/).map(m => m.length > 3 ? m.replace(/[sx]$/, '') : m), l = db.produits.filter(p => { const n = norm(p.nom + ' ' + p.rayon); return (lieu === 'Tout' || p.lieu === lieu) && f.every(m => n.includes(m)); });
   const rayons = new Map(); for (const p of l) rayons.set(p.rayon, [...(rayons.get(p.rayon) || []), p]);
   const debut = aCompter() ? `<div class="vide debut"><h2>Organise ton stock comme bon te semble</h2><p>Cette liste est un point de départ. Appuie sur + pour ce que tu as, et sur − s'il n'y en a plus : le produit ira dans tes courses. Ajoute les aliments qui manquent, et touche un produit pour le modifier ou le supprimer.</p>${Reco ? '<p><b>Tu peux aussi parler.</b> Touche le micro en haut et dis par exemple « il me reste 6 œufs ».</p>' : ''}<div class="rang">${VOIX ? '<button class="plein" data-act="ecouter">Écouter l\'explication</button>' : '<button class="plein" data-act="aide">Comment ça marche</button>'}<button class="lien" data-act="import">Importer une sauvegarde</button><button class="lien" data-act="exemple">Voir un exemple rempli</button></div></div>` : '';
   // Tout en haut : la première chose qu'on voit.
-  const accueil = `<div class="accueil">${installee() ? '' : '<button class="plein" data-act="installer">Installer l\'appli</button>'}<button class="second" data-act="aide">Comment ça marche</button></div>`;
+  const accueil = `<div class="accueil"><button class="second" data-act="inventaire">Inventaire photo</button>${installee() ? '' : '<button class="plein" data-act="installer">Installer l\'appli</button>'}<button class="second" data-act="aide">Comment ça marche</button></div>`;
   return accueil + debut + bandeauDates() + `<div class="lieux">${['Tout', ...LIEUX].map(x => `<button data-lieu="${x}" aria-pressed="${x === lieu}">${x}</button>`).join('')}</div>
     <div class="outils"><input id="filtre" type="search" placeholder="Chercher un produit" aria-label="Chercher un produit" value="${esc(filtre)}"><button type="button" class="rond dicter" data-act="chercherVoix" aria-label="Chercher un produit à la voix">${MICRO}</button><button class="plein" data-act="ajout">Ajouter</button></div>
     <div id="rayons">${[...rayons].map(([r, ps]) => `<section><h2>${esc(r)}</h2><div class="etagere">${ps.map(tuile).join('')}</div></section>`).join('') || '<div class="vide"><p>Aucun produit ne correspond.</p></div>'}</div>
@@ -290,8 +403,9 @@ function vueCourses() {
     + `<form class="outils" id="ajout-liste"><input name="x" list="connus" autocomplete="off" aria-label="Ajouter à la liste" placeholder="Écris ou dicte" required><button type="button" class="rond dicter" data-act="dicter" aria-label="Dicter ma liste de courses">${MICRO}</button><button class="plein">Ajouter</button></form><button class="plein large" data-act="ticket">Ajouter un ticket de caisse</button><datalist id="connus">${db.produits.map(p => `<option value="${esc(p.nom)}">`).join('')}</datalist>`;
   if (!l.length) return ajout + `<h2>${db.magasin || db.rayon ? 'Rien à racheter ici' : 'Rien à racheter'}</h2><p>Un produit arrive ici tout seul quand il passe sous son minimum.</p>`;
   const m = new Map(); for (const p of l) { m.set(p.rayon, [...(m.get(p.rayon) || []), p]); }
-  return ajout + '<div class="rang" style="margin-top:6px"><button class="lien" data-act="partager">Envoyer la liste</button><button class="lien" data-act="pdf">Enregistrer en PDF</button></div>' + [...m].map(([k, ps]) => `<h2>${esc(k)}</h2><ul class="liste">${ps.map(p => { const c = db.panier.includes(p.id);
-    return `<li class="${c ? 'pris' : ''}"><label><input type="checkbox" data-coche="${p.id}" ${c ? 'checked' : ''}><button type="button" class="mini" data-dessiner="${p.id}" aria-label="Changer le dessin de ${esc(p.nom)}">${image(dessin(p))}</button><span class="nom">${esc(p.nom)}${[db.magasin ? '' : p.magasin, p.note].filter(Boolean).map(x => `<small>${esc(x)}</small>`).join('')}</span></label>${selecteur(p)}${p.voulu && !(p.q != null && p.q < p.min) ? `<button class="croix" data-enlever="${p.id}" aria-label="Enlever ${esc(p.nom)} de la liste">×</button>` : ''}</li>`; }).join('')}</ul>`).join('')
+  const estimation=prevision(l);
+  return ajout + estimation.resume + '<div class="rang" style="margin-top:6px"><button class="lien" data-act="partager">Envoyer la liste</button><button class="lien" data-act="pdf">Enregistrer en PDF</button></div>' + [...m].map(([k, ps]) => `<h2>${esc(k)}</h2><ul class="liste">${ps.map(p => { const c = db.panier.includes(p.id);
+    return `<li class="${c ? 'pris' : ''}"><label><input type="checkbox" data-coche="${p.id}" ${c ? 'checked' : ''}><button type="button" class="mini" data-dessiner="${p.id}" aria-label="Changer le dessin de ${esc(p.nom)}">${image(dessin(p))}</button><span class="nom">${esc(p.nom)}${[db.magasin ? '' : p.magasin, p.note].filter(Boolean).map(x => `<small>${esc(x)}</small>`).join('')}${estimation.lignes.get(p.id)}</span></label>${selecteur(p)}${p.voulu && !(p.q != null && p.q < p.min) ? `<button class="croix" data-enlever="${p.id}" aria-label="Enlever ${esc(p.nom)} de la liste">×</button>` : ''}</li>`; }).join('')}</ul>`).join('')
     + (coches.length ? `<button class="plein fin" data-act="caisse">Ranger ${coches.length} produit${coches.length > 1 ? 's' : ''}</button>` : '');
 }
 // Les dépenses additionnées, face au rythme qui ferait durer le budget jusqu'au bout.
@@ -320,11 +434,11 @@ function lireCourbe(e) { // on glisse le doigt ou la souris : la phrase du haut 
 for (const t of ['pointerdown', 'pointermove']) document.addEventListener(t, e => { if (e.target.closest?.('#courbe')) lireCourbe(e); });
 function vueBudget() {
   const b = db.budget, c = calcul();
-  if (!b.revenus) return `<div class="vide"><h2 style="margin:0">Combien tu peux dépenser ?</h2><p>Écris ton salaire et tes factures fixes. Stocky calcule ce qu'il te reste.</p><div class="rang"><button class="plein" data-act="factures">Écrire mon salaire et mes factures</button><button class="lien" data-act="reglages">Tout régler</button></div></div>`;
+  if (!b.revenus) return historiquePrix() + `<div class="vide"><h2 style="margin:0">Combien tu peux dépenser ?</h2><p>Écris ton salaire et tes factures fixes. Stocky calcule ce qu'il te reste.</p><div class="rang"><button class="plein" data-act="factures">Écrire mon salaire et mes factures</button><button class="lien" data-act="reglages">Tout régler</button></div></div>`;
   const noms_ = noms(), autres = somme(c.d.filter(x => !noms_.includes(x.enveloppe)).map(x => x.montant));
   const ligne = (t, n) => `<li><span class="nom">${t}</span><b class="${n > 0 ? 'entree' : ''}">${signe(n)}</b></li>`;
   const deLExemple = !db.avant && !ancienExemple() && budgetExemple() ? '<div class="vide debut exemple"><h2>Ces montants viennent de l\'exemple</h2><p>Les 2 000 €, le loyer et l\'énergie ne sont pas les tiens. Efface-les pour mettre ton budget.</p><button class="plein" data-act="viderBudget">Effacer et mettre mes montants</button></div>' : '';
-  return `${deLExemple}<button class="plein large regler" data-act="reglages">Régler mon budget</button><div class="compte-haut"><section class="carte ${c.reste < 0 ? 'moins' : ''}"><i class="puce" aria-hidden="true"></i><svg class="ondes" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8q4 4 0 8M10 6q6 6 0 12M14 4q8 8 0 16"/></svg><span class="marque" aria-hidden="true">STOCKY</span><p>Il te reste ${c.quand}</p><p class="reste">${eur(Math.round(c.reste))}</p>
+  return historiquePrix() + `${deLExemple}<button class="plein large regler" data-act="reglages">Régler mon budget</button><div class="compte-haut"><section class="carte ${c.reste < 0 ? 'moins' : ''}"><i class="puce" aria-hidden="true"></i><svg class="ondes" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8q4 4 0 8M10 6q6 6 0 12M14 4q8 8 0 16"/></svg><span class="marque" aria-hidden="true">STOCKY</span><p>Il te reste ${c.quand}</p><p class="reste">${eur(Math.round(c.reste))}</p>
     <p>${c.reste >= 0 ? `Soit ${eur(Math.floor(c.reste / c.jours))} par jour, pendant ${c.jours} jour${c.jours > 1 ? 's' : ''}.` : 'Tu as dépassé ton budget.'}</p></section>
     <ul class="liste resume">${ligne('Revenus', b.revenus)}${ligne(`<button class="lien" data-act="factures">Factures fixes</button><small>${b.factures.length ? esc(b.factures.map(f => f.nom).join(', ')) : 'touche pour les écrire'}</small>`, -c.factures)}${ligne('Épargne', -b.epargne)}${ligne('Dépenses notées', -c.depense)}</ul></div>
     ${c.retard ? '<p class="alerte" style="margin-top:14px;font-weight:600">Ta paie devait arriver. Note-la pour repartir à zéro.</p>' : ''}
@@ -355,7 +469,7 @@ function idees3(g = genre) { // les repas faisables qui utilisent ce qui périme
   const l = proposer(toutes().filter(GENRES[g][1]), db.produits, enfantOuNon(), enJours(jour())), s = presse(), utile = a => !a.manquent && a.lignes.some(x => x.etat === 'ok' && s.has(x.produit.id));
   return s.size ? [...l.filter(utile), ...l.filter(a => !utile(a))] : l;
 }
-const ideesOnglet = (g = genre) => idees3(g).filter(a => source === 'stock' ? !a.manquent : a.manquent && estPasCher(a.recette));
+const ideesOnglet = (g = genre) => idees3(g).filter(a => source === 'stock' ? !a.manquent : estPasCher(a.recette));
 // La même toute la journée, parmi les repas faisables.
 function recetteDuJour() {
   const l = idees3(''), prets = l.filter(a => !a.manquent && !a.inconnus), choix = (prets.length ? prets : l.slice(0, 6)).sort((x, y) => x.recette.id < y.recette.id ? -1 : 1);
@@ -385,7 +499,7 @@ function etatRepas(a) {
 function carteRepas(a) { const s = presse(), vite = [...new Set(a.lignes.filter(x => x.etat === 'ok' && s.has(x.produit.id)).map(x => x.produit.nom))]; const q = equilibre(a, db.produits, acceptes(db.pourEnfant));
       return `<button class="idee" data-recette="${a.recette.id}" data-enfant="${db.pourEnfant ? 1 : 0}"><span class="dessin" aria-hidden="true">${image(a.recette.dessin)}</span><span><b>${esc(a.recette.nom)}</b><small>${a.recette.temps ? `${a.recette.temps} min` : 'Mon repas'}${q.contient.length ? `, avec ${esc(liste(q.contient))}` : ''}</small>${q.ajout ? `<small>Pour compléter : ${esc(q.ajout.charAt(0).toLowerCase() + q.ajout.slice(1))}</small>` : ''}<small>${etatRepas(a)}</small>${vite.length ? `<small class="alerte">À manger vite : ${esc(liste(vite))}</small>` : ''}</span></button>`; }
 // En « Repas pas chers », la liste des ingrédients et le bouton pour les courses sont visibles tout de suite.
-const cartePasCher = a => `<div class="avec-courses">${carteRepas(a)}${a.recette.quantites ? `<p><b>${esc(a.recette.pour || 'Pour 4 personnes')} :</b> ${esc(a.recette.quantites)}</p>` : ''}<button class="second" data-achats="${a.recette.id}">Ajouter ce qui manque aux courses</button></div>`;
+const cartePasCher = a => `<div class="avec-courses">${carteRepas(a)}${a.recette.quantites ? `<p><b>${esc(a.recette.pour || 'Pour 4 personnes')} :</b> ${esc(a.recette.quantites)}</p>` : ''}${a.manquent ? `<button class="second" data-achats="${a.recette.id}">Ajouter ce qui manque aux courses</button>` : ""}</div>`;
 function vueRepas() {
   const duJour = recetteDuJour();
   const prevus = db.plan.filter(x => recette(x.r)), jours = joursSemaine(), idees = source === 'stock' ? sansDuJour(ideesOnglet(), duJour) : ideesOnglet();
@@ -401,7 +515,7 @@ function vueRepas() {
     ${duJour ? `<h2>Recette du jour</h2><div class="idees">${carteRepas(duJour)}</div>` : ''}
     <h2>Des idées de repas</h2>
     <div class="qui sources" role="group" aria-label="Quelles idées ?"><button data-source="stock" aria-pressed="${source === 'stock'}">Avec mon stock</button><button data-source="pascher" aria-pressed="${source === 'pascher'}">Repas pas chers</button></div>
-    <p class="note">${source === 'stock' ? 'Rien à acheter, d\'après ton stock.' : 'Idées de repas pas chers, avec quelques courses à faire.'}</p>
+    <p class="note">${source === 'stock' ? 'Rien à acheter, d\'après ton stock.' : 'Toutes les idées économiques, même si tu as déjà les ingrédients.'}</p>
     <div class="lieux genres">${Object.entries(GENRES).map(([k, [n]]) => `<button data-genre="${k}" aria-pressed="${k === genre}">${n} <i>${ideesOnglet(k).length}</i></button>`).join('')}</div>
     <div class="idees">${idees.slice(tour * 3, tour * 3 + 3).map(source === 'stock' ? carteRepas : cartePasCher).join('') || (source === 'stock' ? '<div class="vide"><p>Ton stock ne suffit pas pour ce type de repas.</p><button class="plein" data-source="pascher">Voir les idées pas chères</button></div>' : '<p>Aucune idée ici. Essaie un autre type de repas.</p>')}</div>
     <div class="rang">${idees.length > 3 ? '<button class="plein" data-act="autresRepas">Trois autres idées</button>' : ''}<button class="lien" data-act="monRepas">Ajouter mon propre repas</button></div>`;
@@ -518,18 +632,26 @@ function fiche(p, choisirDessin = false) {
       <div class="emojis"><button type="button" data-emoji="" class="auto">Laisser Stocky choisir</button>${PALETTE.map(e => `<button type="button" data-emoji="${e}" aria-label="Dessin ${e}">${e}</button>`).join('')}</div></details>
     <input type="hidden" name="dessin" value="${esc(n.dessin || '')}">
     <div class="deux"><label>Il en reste<input name="q" inputmode="decimal" value="${n.q == null ? '' : num(n.q)}"></label><label>Minimum<input name="min" inputmode="decimal" value="${num(n.min)}"></label></div>
-    <div class="deux"><label>Unité<input name="unite" placeholder="boîtes, kg, g" value="${esc(n.unite)}"></label><label>Endroit<select name="lieu">${options(LIEUX, n.lieu)}</select></label></div>
+    <div class="deux"><label>Unité<select name="unite">${choixUnite(n.unite)}<option value="@">Autre…</option></select><input name="autre" hidden placeholder="Mon unité"></label><label>Endroit<select name="lieu">${options(LIEUX, n.lieu)}</select></label></div>
     <div class="deux"><label>Catégorie<input name="rayon" list="lr" value="${esc(n.rayon)}"></label><label>Magasin<input name="magasin" list="lm" value="${esc(n.magasin)}"></label></div><datalist id="lr">${options(rayons)}</datalist><datalist id="lm">${options([...new Set([...mesMagasins(), ...SUGGESTIONS])])}</datalist>
     <label>À consommer jusqu'au<input type="date" name="perime" value="${esc(n.perime || '')}"></label>
     <label>Remarque<input name="note" value="${esc(n.note)}"></label>
     <label class="ligne"><input type="checkbox" name="voulu" ${n.voulu ? 'checked' : ''}>Mettre sur la liste de courses</label>
     ${pied(p ? 'Enregistrer' : 'Ajouter', p ? '<button type="button" class="lien alerte" data-effacer>Supprimer</button>' : '')}</form>`, d => {
     photo();
-    const q = lireNombre(d.get('q')), v = { nom: d.get('nom').trim(), q: q == null ? null : net(q), min: net(lireNombre(d.get('min')) ?? 0), unite: d.get('unite').trim(), lieu: d.get('lieu'), rayon: d.get('rayon').trim() || 'Divers', magasin: d.get('magasin').trim(), note: d.get('note').trim(), dessin: d.get('dessin'), perime: estJour(d.get('perime')) ? d.get('perime') : '', voulu: d.has('voulu') ? n.voulu || 1 : 0 };
+    const q = lireNombre(d.get('q')), v = { nom: d.get('nom').trim(), q: q == null ? null : d.get('unite')==='kg'?Math.round(q*1000)/1000:net(q), min: net(lireNombre(d.get('min')) ?? 0), unite: d.get('unite')==='@'?d.get('autre').trim():d.get('unite'), lieu: d.get('lieu'), rayon: d.get('rayon').trim() || 'Divers', magasin: d.get('magasin').trim(), note: d.get('note').trim(), dessin: d.get('dessin'), perime: estJour(d.get('perime')) ? d.get('perime') : '', voulu: d.has('voulu') ? n.voulu || 1 : 0 };
     if (!v.nom) return false;
     p ? Object.assign(p, v) : db.produits.push({ id: id(), ...v });
     dire(`${v.nom} : c'est ${p ? 'modifié' : 'ajouté'}.`, { annulable: true });
   });
+  const champs=boite.querySelector('form').elements;
+  let precedent=champs.unite.value;
+  champs.unite.onchange=()=>{
+    const u=champs.unite.value;
+    champs.autre.hidden=u!=='@';champs.autre.required=u==='@';
+    for(const c of [champs.q,champs.min])convertirChamp(c,precedent,u);
+    precedent=u;
+  };
   const e = boite.querySelector('[data-effacer]');
   if (e) e.onclick = () => { photo(); db.produits = db.produits.filter(x => x !== p); boite.close(); garder(); dessiner(); dire(`${p.nom} : supprimé.`, { annulable: true }); };
 }
@@ -605,7 +727,7 @@ async function preparer(fichier) { // agrandit, passe en gris et renforce le con
 const chargerLecteur = () => window.Tesseract ? Promise.resolve() : new Promise((ok, non) => {
   const s = document.createElement('script'); s.src = LECTEUR; s.crossOrigin = 'anonymous'; s.onload = ok; s.onerror = () => { s.remove(); non(new Error('reseau')); }; document.head.append(s);
 });
-async function lirePhoto(fichier) {
+async function lirePhoto(fichier, suite=verifierTicket) {
   const moi = ++lecture, etat = t => { if (moi === lecture && $('#etat')) $('#etat').textContent = t; };
   if (!fichier) return;
   let ouvrier;
@@ -615,10 +737,10 @@ async function lirePhoto(fichier) {
     const image = await preparer(fichier).catch(() => { throw new Error('image'); });
     etat('Je charge le lecteur. La première fois, ça peut prendre un moment.');
     await chargerLecteur();
-    ouvrier = await window.Tesseract.createWorker('fra', 1, { logger: m => { if (m.status === 'recognizing text') etat(`Je lis ton ticket : ${Math.round(m.progress * 100)} %`); } }).catch(() => { throw new Error('reseau'); });
-    await ouvrier.setParameters({ tessedit_pageseg_mode: '6' });
+    ouvrier = await window.Tesseract.createWorker('fra', 1, { logger: m => { if (m.status === 'recognizing text') etat(`Je lis la photo : ${Math.round(m.progress * 100)} %`); } }).catch(() => { throw new Error('reseau'); });
+    await ouvrier.setParameters({ tessedit_pageseg_mode: suite===verifierTicket?'6':'11' });
     const { data } = await ouvrier.recognize(image);
-    if (moi === lecture && boite.open) verifierTicket(data.text);
+    if (moi === lecture && boite.open) suite(data.text);
   } catch (e) {
     etat(e.message === 'image' ? 'Je ne peux pas ouvrir ce fichier. Choisis une photo en JPG ou en PNG.'
       : e.message === 'reseau' ? 'Je n\'ai pas pu charger le lecteur. Vérifie ta connexion Internet, puis réessaie.' : 'Je n\'ai pas réussi à lire cette photo. Essaie avec une photo plus nette.');
@@ -635,42 +757,76 @@ function verifierTicket(texte) {
   if (t.total == null) alertes.push('Je n\'ai pas trouvé le total : j\'ai additionné les prix lus.');
   else if (t.lignes.length && Math.abs(lu - t.total) > .02) alertes.push(`Les produits lus font ${eur(lu)}, le total est de ${eur(t.total)}. Il y a peut-être une remise, ou une ligne mal lue.`);
   if (db.depenses.some(x => x.date === date && Math.abs(x.montant - total) < .005)) alertes.push('Une dépense du même montant est déjà notée ce jour-là. Vérifie que ce n\'est pas le même ticket.');
+  const noterTicket = msg => {const e=boite.querySelector('[data-erreur-ticket]');e.textContent=msg;e.scrollIntoView({block:'nearest'})};
   const devines = t.lignes.map(l => deviner(l.nom, db.produits, db.memoire));
-  const qte = (l, p) => { const n = p ? versUnite(l.q, p) : l.q.n ?? 1; return num(net(n)); };
+  const qte = (l,p) => l.q.poids && (!p || p.unite==='g') ? l.q.poids : l.q.poids && p?.unite==='kg' ? String(l.q.poids/1000).replace('.',',') : p ? num(net(versUnite(l.q,p))) : l.q.n ?? 1;
   boite.close();
-  ouvrir(`<h2>Vérifie ton ticket</h2><form><p>${t.lignes.length} ligne${t.lignes.length > 1 ? 's' : ''} lue${t.lignes.length > 1 ? 's' : ''}. Corrige ce qui est faux avant d'enregistrer.</p>${alertes.map(x => `<p class="alerte">${esc(x)}</p>`).join('')}
+  ouvrir(`<h2>Vérifie ton ticket</h2><form><p>${t.lignes.length} ligne${t.lignes.length > 1 ? 's' : ''} lue${t.lignes.length > 1 ? 's' : ''}. Vérifie les quantités et le total de chaque ligne. Les remises globales ne sont pas réparties entre les articles.</p>${alertes.map(x => `<p class="alerte">${esc(x)}</p>`).join('')}
     <ul class="ticket">${t.lignes.map((l, i) => { const g = devines[i];
-      return `<li class="${g.certain ? '' : 'doute'}"><label>Sur le ticket, ${eur(l.prix)}<input name="nom${i}" value="${esc(l.nom)}"></label>
+      return `<li class="${g.certain ? '' : 'doute'}"><label>Article<input name="nom${i}" value="${esc(l.nom)}"></label>
         <div><label>Va dans<select name="p${i}" data-ligne="${i}"><option value="+" ${!g.produit && !g.ignorer ? 'selected' : ''}>Nouveau produit</option><option value="-" ${g.ignorer ? 'selected' : ''}>Ne pas ranger</option><optgroup label="Mon stock">${g.produit ? liste.replace(`value="${g.produit.id}"`, `value="${g.produit.id}" selected`) : liste}</optgroup></select></label>
-        <label>Quantité<span class="qte"><input name="q${i}" inputmode="decimal" value="${qte(l, g.produit)}"><i id="u${i}">${esc(g.produit && g.produit.unite !== 'en cours' ? g.produit.unite : '')}</i></span></label></div></li>`; }).join('')}</ul>
+        <label>Total ligne (€)<input name="prix${i}" inputmode="decimal" value="${num(l.prix)}" required></label></div><div><label>Quantité<span class="qte"><input name="q${i}" inputmode="decimal" value="${qte(l, g.produit)}"></span></label><label>Unité<select name="unite${i}">${choixUnite(g.produit?.unite||(!g.produit&&l.q.poids?"g":""))}</select></label></div><div><output class="tarif-ticket" id="prixLigne${i}"></output></div></li>`; }).join('')}</ul>
     <div class="deux"><label>Total payé<input name="m" inputmode="decimal" placeholder="0" value="${montant(total)}"></label><label>Date<input type="date" name="d" required value="${date}"></label></div>
     <div class="deux"><label>Enveloppe<select name="e">${options(noms(), env)}</select></label><label>Magasin<input name="mag" list="lmt" value="${esc(t.magasin && mesMagasins().find(x => norm(x).startsWith(norm(t.magasin))) || t.magasin)}"></label></div><datalist id="lmt">${options([...new Set([...mesMagasins(), ...SUGGESTIONS])])}</datalist>
-    ${pied('Ranger et noter')}</form>`, d => {
-    photo(); let ranges = 0; const mag = d.get('mag').trim();
+    <p data-erreur-ticket class="alerte" role="alert"></p>${pied('Ranger et noter')}</form>`, d => {
+    const mag=d.get('mag').trim(), articles=[], m=lireNombre(d.get('m'));
+    const invalide = t.lignes.some((l,i)=>d.get('p'+i)!=='-' && (!(lireNombre(d.get('q'+i))>0) || !(lireNombre(d.get('prix'+i))>=0) || !d.get('nom'+i).trim()));
+    if(invalide || !(m>0)){ noterTicket('Vérifie les quantités, les noms et les prix. Le total payé doit être positif.');return false; }
+    const unites=new Map();
+    for(let i=0;i<t.lignes.length;i++){
+      const choix=d.get('p'+i);if(choix==='-')continue;
+      const cle=norm(d.get('nom'+i).trim()),p=db.produits.find(x=>choix==='+'?norm(x.nom)===cle:x.id===choix);
+      const u=d.get('unite'+i),key=p?.id||'+'+cle,avant=unites.get(key)??(p?.unite||u);
+      if(!facteur(u,avant)){noterTicket('Ligne '+(i+1)+' : choisis une unité compatible avec '+avant+' ou modifie la fiche produit.');return false}
+      unites.set(key,avant);
+    }
+    photo();let ranges=0;
     t.lignes.forEach((l, i) => {
-      const choix = d.get('p' + i), nom = d.get('nom' + i).trim(), q = lireNombre(d.get('q' + i)) ?? 0;
+      const choix = d.get('p' + i), nom = d.get('nom' + i).trim(), unite=d.get('unite'+i); let q = lireNombre(d.get('q' + i)) ?? 0;
       if (choix === '-') { db.memoire[cleTicket(l.nom)] = '-'; return; }
       let p = choix === '+' ? null : db.produits.find(x => x.id === choix);
       if (!p) {
         if (!nom) return;
         const propre = nom === nom.toUpperCase() ? nommer(nom.toLowerCase()) : nommer(nom);
         p = db.produits.find(x => norm(x.nom) === norm(propre)); // deux fois le même nouveau produit sur le ticket
-        if (!p) { p = { id: id(), nom: propre, q: 0, min: 0, unite: '', lieu: lieuPour(propre), rayon: 'Divers', magasin: mag, note: '', dessin: '', voulu: 0 }; db.produits.push(p); }
+        if (!p) { p = { id: id(), nom: propre, q: 0, min: 0, unite, lieu: lieuPour(propre), rayon: 'Divers', magasin: mag, note: '', dessin: '', voulu: 0 }; db.produits.push(p); }
       }
-      p.q = net((p.q ?? 0) + q); p.voulu = p.prendre = 0; db.panier = db.panier.filter(x => x !== p.id); ranges++;
+      if(!p.unite)p.unite=unite; q*=facteur(unite,p.unite); p.q = p.unite==='kg'?Math.round(((p.q??0)+q)*1000)/1000:net((p.q ?? 0) + q); p.voulu = p.prendre = 0; db.panier = db.panier.filter(x => x !== p.id); ranges++;
+      if(mag&&!p.magasin)p.magasin=mag;
+      const montant=lireNombre(d.get('prix'+i));
+      if(montant>0)articles.push({produit:p.id,nom:p.nom,unite:p.unite||'',quantite:q,total:montant});
       db.memoire[cleTicket(l.nom)] = p.id;
     });
-    const m = lireNombre(d.get('m'));
-    if (m > 0) db.depenses.push({ id: id(), date: d.get('d'), montant: m, enveloppe: d.get('e'), quoi: `Ticket ${mag || 'de caisse'}` });
+    if(mag&&!mesMagasins().some(x=>norm(x)===norm(mag)))db.magasins.push(mag);
+    db.depenses.push({ id: id(), date: d.get('d'), montant: m, magasin:mag, articles, enveloppe: d.get('e'), quoi: `Ticket ${mag || 'de caisse'}` });
     attente = [];
     dire(`Ticket enregistré. ${ranges} produit${ranges > 1 ? 's' : ''} rangé${ranges > 1 ? 's' : ''}${m > 0 ? `, ${eur(m)} notés. ${db.budget.revenus ? `Il te reste ${eur(calcul().reste)} ${calcul().quand}.` : ''}` : '.'}`, { annulable: true });
+  });
+  const form=boite.querySelector('form');
+  const afficher=i=>{
+    const f=key=>form.elements.namedItem(key+i), p=db.produits.find(x=>x.id===f('p').value);
+    const quantite=lireNombre(f('q').value),total=lireNombre(f('prix').value), unite=f('unite').value;
+    const out=$('#prixLigne'+i), ignore=f('p').value==='-';
+    f('prix').disabled=ignore;
+    f('unite').dataset.avant=unite;
+    const tarifLigne=tarif({total,quantite,unite});
+    out.textContent=ignore?'Non rangé':quantite>0&&total!=null?eur(tarifLigne.prix)+' / '+tarifLigne.unite:'Prix à vérifier';
+  };
+  t.lignes.forEach((l,i)=>afficher(i));
+  form.addEventListener('input',e=>{const match=e.target.name.match(/^(?:prix|q)(\d+)$/);if(match)afficher(+match[1])});
+  form.addEventListener('change',e=>{
+    const u=e.target,m=u.name.match(/^unite(\d+)$/);
+    if(m){convertirChamp(form.elements.namedItem('q'+m[1]),u.dataset.avant,u.value);afficher(+m[1]);return}
+    if(e.target.dataset.ligne===undefined)return;
+    const i=+e.target.dataset.ligne,p=db.produits.find(x=>x.id===e.target.value);
+    form.elements.namedItem('unite'+i).innerHTML=choixUnite(p?.unite||(!p&&t.lignes[i].q.poids?'g':''));form.elements.namedItem('q'+i).value=qte(t.lignes[i],p);afficher(i);
   });
   boite.scrollTop = 0;
 }
 $('#photo').onchange = $('#image').onchange = e => { const f = e.target.files[0]; e.target.value = ''; lirePhoto(f); };
 boite.addEventListener('close', () => { if ($('#etat')) lecture++; });
 boite.addEventListener('dragover', e => { if ($('#etat')) e.preventDefault(); });
-boite.addEventListener('drop', e => { if ($('#etat')) { e.preventDefault(); lirePhoto(e.dataTransfer.files[0]); } });
+boite.addEventListener('drop', e => { if ($('#etat') && !$('#releves')) { e.preventDefault(); lirePhoto(e.dataTransfer.files[0]); } });
 document.addEventListener('paste', e => { const f = $('#etat') && boite.open && [...(e.clipboardData?.files || [])].find(x => /^image\//.test(x.type)); if (f) { e.preventDefault(); lirePhoto(f); } });
 function caisse() {
   const l = aListe().filter(p => db.panier.includes(p.id));
@@ -887,7 +1043,7 @@ document.addEventListener('click', e => {
       const n = document.querySelector(`[data-id="${p.id}"]`); n.classList.add('bouge'); n.querySelector(`[data-act=${focus}]`).focus({ preventScroll: true });
       const k = db.produits.filter(manque).length; $('#nb').textContent = k || '';
     }
-    else ({ ajout: () => fiche(), aide: () => aide(), ecouter: () => aide(true), completer, import: () => $('#fichier').click(), export: exporter, base: prendreBase, pdf: coursesPdf, partager, ticket: choisirTicket, exemple, quitterExemple, viderBudget, chercherVoix: () => ecouter(b, $('#filtre'), 'Je t\'écoute. Quel produit tu cherches ?', t => {
+    else ({ ajout: () => fiche(), aide: () => aide(), ecouter: () => aide(true), completer, import: () => $('#fichier').click(), export: exporter, inventaire, base: prendreBase, pdf: coursesPdf, partager, ticket: choisirTicket, exemple, quitterExemple, viderBudget, chercherVoix: () => ecouter(b, $('#filtre'), 'Je t\'écoute. Quel produit tu cherches ?', t => {
         filtre = motCherche(t); lieu = 'Tout'; dessiner(); const n = document.querySelectorAll('#rayons .produit').length;
         dire(n ? `${filtre} : ${n} produit${n > 1 ? 's' : ''} trouvé${n > 1 ? 's' : ''}.` : `Je ne trouve pas « ${filtre} » dans ton stock.`);
       }), dicter: () => ecouter(b, $('#ajout-liste input'), 'Je t\'écoute. Dis ce qu\'il faut acheter.', dicterListe), caisse, depense, paie, reglages, factures, installer, monRepas, gouts, remplirSemaine, autresRepas: () => { tour++; dessiner(); },
@@ -897,7 +1053,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   if (e.target.dataset.ligne) {
     const p = db.produits.find(x => x.id === e.target.value), i = e.target.dataset.ligne;
-    $('#u' + i).textContent = p && p.unite !== 'en cours' ? p.unite : ''; e.target.closest('li').classList.remove('doute'); return;
+    e.target.closest('li').classList.remove('doute'); return;
   }
   if (e.target.id === 'rayon') {
     if (e.target.value === '+') { e.target.value = db.rayon; return nouveauRayon(); }
