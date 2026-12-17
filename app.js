@@ -229,7 +229,7 @@ function ecouterPhrase(texte, brut, pourListe = false) {
   attente = [];
   if (pourListe) for (const a of r.actions) a.faire = 'liste';
   if (brut && !r.actions.length) r.actions.push({ faire: 'liste', q: { n: 1 }, dit: brut, choix: [] });
-  if (!r.actions.length && !r.depense) return dire('Je n\'ai pas compris. Essaie par exemple « j\'ai pris 2 thons » ou « j\'ai payé 30 € d\'essence ».');
+  if (!r.actions.length && !r.depense) return dire('Je n\'ai pas compris. Essaie par exemple « j\'ai pris 2 boîtes de tomates » ou « j\'ai payé 30 € d\'essence ».');
   photo();
   for (const a of r.actions) {
     if (a.sur) { const l = appliquer(a.sur, a.faire, a.q); if (l) lignes.push(l); continue; }
@@ -264,7 +264,7 @@ function vueStock() {
   // Tout en haut : la première chose qu'on voit.
   const accueil = `<div class="accueil">${installee() ? '' : '<button class="plein" data-act="installer">Installer l\'appli</button>'}<button class="second" data-act="aide">Comment ça marche</button></div>`;
   return accueil + debut + bandeauDates() + `<div class="lieux">${['Tout', ...LIEUX].map(x => `<button data-lieu="${x}" aria-pressed="${x === lieu}">${x}</button>`).join('')}</div>
-    <div class="outils"><input id="filtre" type="search" placeholder="Chercher un produit" aria-label="Chercher un produit" value="${esc(filtre)}">${Reco ? `<button type="button" class="rond dicter" data-act="chercherVoix" aria-label="Chercher un produit à la voix">${MICRO}</button>` : ''}<button class="plein" data-act="ajout">Ajouter</button></div>
+    <div class="outils"><input id="filtre" type="search" placeholder="Chercher un produit" aria-label="Chercher un produit" value="${esc(filtre)}"><button type="button" class="rond dicter" data-act="chercherVoix" aria-label="Chercher un produit à la voix">${MICRO}</button><button class="plein" data-act="ajout">Ajouter</button></div>
     <div id="rayons">${[...rayons].map(([r, ps]) => `<section><h2>${esc(r)}</h2><div class="etagere">${ps.map(tuile).join('')}</div></section>`).join('') || '<div class="vide"><p>Aucun produit ne correspond.</p></div>'}</div>
     <div class="rang">${manquants(db.produits).length ? '<button class="lien" data-act="completer">Ajouter les produits courants qui manquent</button>' : ''}<button class="lien" data-act="export">Télécharger ma sauvegarde</button><button class="lien" data-act="import">Importer une sauvegarde</button></div>`;
 }
@@ -287,7 +287,7 @@ function vueCourses() {
   const l = aListe(), coches = l.filter(p => db.panier.includes(p.id));
   const ajout = `<div class="filtres"><label>Magasin<select id="magasin" class="champ"><option value="">Tous</option>${miens.length ? `<optgroup label="Mes magasins">${miens.map(opt).join('')}</optgroup>` : ''}<optgroup label="Autres magasins">${SUGGESTIONS.filter(x => !miens.includes(x)).map(opt).join('')}</optgroup><option value="+">Ajouter un magasin</option></select></label>
     <label>Catégorie<select id="rayon" class="champ"><option value="">Toutes</option>${options(mesRayons(), db.rayon)}<option value="+">Ajouter une catégorie</option></select></label></div>`
-    + `<form class="outils" id="ajout-liste"><input name="x" list="connus" autocomplete="off" aria-label="Ajouter à la liste" placeholder="${Reco ? 'Écris ou dicte' : 'Ajouter un produit'}" required>${Reco ? `<button type="button" class="rond dicter" data-act="dicter" aria-label="Dicter ma liste de courses">${MICRO}</button>` : ''}<button class="plein">Ajouter</button></form><button class="plein large" data-act="ticket">Ajouter un ticket de caisse</button><datalist id="connus">${db.produits.map(p => `<option value="${esc(p.nom)}">`).join('')}</datalist>`;
+    + `<form class="outils" id="ajout-liste"><input name="x" list="connus" autocomplete="off" aria-label="Ajouter à la liste" placeholder="Écris ou dicte" required><button type="button" class="rond dicter" data-act="dicter" aria-label="Dicter ma liste de courses">${MICRO}</button><button class="plein">Ajouter</button></form><button class="plein large" data-act="ticket">Ajouter un ticket de caisse</button><datalist id="connus">${db.produits.map(p => `<option value="${esc(p.nom)}">`).join('')}</datalist>`;
   if (!l.length) return ajout + `<h2>${db.magasin || db.rayon ? 'Rien à racheter ici' : 'Rien à racheter'}</h2><p>Un produit arrive ici tout seul quand il passe sous son minimum.</p>`;
   const m = new Map(); for (const p of l) { m.set(p.rayon, [...(m.get(p.rayon) || []), p]); }
   return ajout + '<div class="rang" style="margin-top:6px"><button class="lien" data-act="partager">Envoyer la liste</button><button class="lien" data-act="pdf">Enregistrer en PDF</button></div>' + [...m].map(([k, ps]) => `<h2>${esc(k)}</h2><ul class="liste">${ps.map(p => { const c = db.panier.includes(p.id);
@@ -323,16 +323,17 @@ function vueBudget() {
   if (!b.revenus) return `<div class="vide"><h2 style="margin:0">Combien tu peux dépenser ?</h2><p>Écris ton salaire et tes factures fixes. Stocky calcule ce qu'il te reste.</p><div class="rang"><button class="plein" data-act="factures">Écrire mon salaire et mes factures</button><button class="lien" data-act="reglages">Tout régler</button></div></div>`;
   const noms_ = noms(), autres = somme(c.d.filter(x => !noms_.includes(x.enveloppe)).map(x => x.montant));
   const ligne = (t, n) => `<li><span class="nom">${t}</span><b class="${n > 0 ? 'entree' : ''}">${signe(n)}</b></li>`;
-  return `<div class="compte-haut"><section class="carte ${c.reste < 0 ? 'moins' : ''}"><i class="puce" aria-hidden="true"></i><svg class="ondes" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8q4 4 0 8M10 6q6 6 0 12M14 4q8 8 0 16"/></svg><span class="marque" aria-hidden="true">STOCKY</span><p>Il te reste ${c.quand}</p><p class="reste">${eur(Math.round(c.reste))}</p>
+  const deLExemple = !db.avant && !ancienExemple() && budgetExemple() ? '<div class="vide debut exemple"><h2>Ces montants viennent de l\'exemple</h2><p>Les 2 000 €, le loyer et l\'énergie ne sont pas les tiens. Efface-les pour mettre ton budget.</p><button class="plein" data-act="viderBudget">Effacer et mettre mes montants</button></div>' : '';
+  return `${deLExemple}<button class="plein large regler" data-act="reglages">Régler mon budget</button><div class="compte-haut"><section class="carte ${c.reste < 0 ? 'moins' : ''}"><i class="puce" aria-hidden="true"></i><svg class="ondes" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8q4 4 0 8M10 6q6 6 0 12M14 4q8 8 0 16"/></svg><span class="marque" aria-hidden="true">STOCKY</span><p>Il te reste ${c.quand}</p><p class="reste">${eur(Math.round(c.reste))}</p>
     <p>${c.reste >= 0 ? `Soit ${eur(Math.floor(c.reste / c.jours))} par jour, pendant ${c.jours} jour${c.jours > 1 ? 's' : ''}.` : 'Tu as dépassé ton budget.'}</p></section>
-    <ul class="liste resume">${ligne('Revenus', b.revenus)}${ligne(`<button class="lien" data-act="factures">Factures fixes</button><small>${b.factures.length ? esc(b.factures.map(f => f.nom).join(', ')) : 'touche pour les écrire'}</small>`, -c.factures)}${ligne('Mis de côté', -b.epargne)}${ligne('Dépenses notées', -c.depense)}</ul></div>
+    <ul class="liste resume">${ligne('Revenus', b.revenus)}${ligne(`<button class="lien" data-act="factures">Factures fixes</button><small>${b.factures.length ? esc(b.factures.map(f => f.nom).join(', ')) : 'touche pour les écrire'}</small>`, -c.factures)}${ligne('Épargne', -b.epargne)}${ligne('Dépenses notées', -c.depense)}</ul></div>
     ${c.retard ? '<p class="alerte" style="margin-top:14px;font-weight:600">Ta paie devait arriver. Note-la pour repartir à zéro.</p>' : ''}
-    <div class="rang"><button class="plein" data-act="depense">Noter une dépense</button><button class="lien" data-act="ticket">Ajouter un ticket</button><button class="lien" data-act="paie">J'ai reçu ma paie</button><button class="lien" data-act="reglages">Régler mon budget</button></div>
+    <div class="rang"><button class="plein" data-act="depense">Noter une dépense</button><button class="lien" data-act="ticket">Ajouter un ticket</button><button class="lien" data-act="paie">J'ai reçu ma paie</button></div>
     ${db.reussites.some(x => x.ok) ? `<h2>Mes réussites</h2><ul class="badges">${db.reussites.filter(x => x.ok).slice(-6).reverse().map(x => `<li><span aria-hidden="true">${image('🏅')}</span><b>${esc(nomPeriode(x))}</b><small>${eur(x.reste)} de reste</small></li>`).join('')}</ul>` : ''}
     <h2>Mes factures fixes</h2><ul class="liste">${b.factures.map(f => `<li><span class="nom">${esc(f.nom)}</span><b>${signe(-f.montant)}</b></li>`).join('') || '<li><span class="nom">Aucune facture pour le moment</span></li>'}${b.factures.length ? `<li class="total-f"><span class="nom">Reste du salaire après les factures</span><b>${eur(b.revenus - c.factures)}</b></li>` : ''}</ul><div class="rang"><button class="plein" data-act="factures">${b.factures.length ? 'Modifier mes factures' : 'Ajouter mes factures'}</button></div>
     ${graphique(c)}
     <h2>Enveloppes</h2><div class="env">${b.enveloppes.map(e => { const d = somme(c.d.filter(x => x.enveloppe === e.nom).map(x => x.montant)), r = e.prevu - d;
-      return `<div><p>${esc(e.nom)}<span>${r < 0 ? `${eur(-r)} de trop` : `reste ${eur(r)} sur ${eur(e.prevu)}`}</span></p><div class="jauge ${r < 0 ? 'moins' : ''}"><i style="width:${e.prevu ? Math.min(100, Math.max(0, r < 0 ? 100 : r / e.prevu * 100)) : 0}%"></i></div></div>`; }).join('')}${autres ? `<div><p>Autres<span>${eur(autres)}</span></p></div>` : ''}</div>
+      return `<div><p>${esc(e.nom)}<span>${r < 0 ? `${eur(-r)} de trop` : `reste ${eur(r)} sur ${eur(e.prevu)}`}</span></p><div class="jauge ${r < 0 ? 'moins' : ''}"><i style="width:${e.prevu ? Math.min(100, Math.max(0, r < 0 ? 100 : r / e.prevu * 100)) : 0}%"></i></div></div>`; }).join('')}${autres ? `<div><p>Autres<span>${eur(autres)}</span></p></div>` : ''}<div><p>Épargne<span>${b.epargne ? `${eur(b.epargne)} de côté ce mois-ci` : '<button class="lien" data-act="reglages">Choisir un montant</button>'}</span></p>${b.epargne ? '<div class="jauge"><i style="width:100%"></i></div>' : ''}</div></div>
     <h2>${b.periode ? `Dépenses depuis le ${court(b.periode.debut)}` : 'Dépenses du mois'}</h2>${c.d.length ? `<ul class="liste">${[...c.d].sort((x, y) => y.date.localeCompare(x.date)).map(x => `<li><span class="nom">${esc(x.quoi || x.enveloppe)}<small>${x.date.slice(8)}/${x.date.slice(5, 7)}, ${esc(x.enveloppe)}</small></span><b>${signe(-x.montant)}</b><button class="croix" data-suppr="${x.id}" aria-label="Supprimer cette dépense">×</button></li>`).join('')}</ul>` : '<p>Rien pour le moment.</p>'}`;
 }
 function dessiner() {
@@ -476,8 +477,8 @@ function ouvrir(html, valide) {
   boite.showModal();
 }
 // Dans une fenêtre : un micro à côté d'un champ, ou un bouton qui remplit tout.
-const vocal = champ => Reco ? `<span class="vocal">${champ}<button type="button" class="rond dicter" data-dicte="champ" aria-label="Dicter">${MICRO}</button></span>` : champ;
-const dictee = (quoi, exemple) => Reco ? `<button type="button" class="second dictee" data-dicte="${quoi}">${MICRO}<span>Dicter</span></button><p class="note" id="dicte" role="status">Par exemple : « ${exemple} »</p>` : '';
+const vocal = champ => `<span class="vocal">${champ}<button type="button" class="rond dicter" data-dicte="champ" aria-label="Dicter">${MICRO}</button></span>`;
+const dictee = (quoi, exemple) => `<button type="button" class="second dictee" data-dicte="${quoi}">${MICRO}<span>Dicter</span></button><p class="note" id="dicte" role="status">Par exemple : « ${exemple} »</p>`;
 function dicterFenetre(b) {
   const f = boite.querySelector('form'), etat = $('#dicte'), dis = t => { if (etat && f.isConnected) etat.textContent = t; }, quoi = b.dataset.dicte;
   if (quoi === 'champ') {
@@ -494,11 +495,11 @@ function dicterFenetre(b) {
     for (const { nom, montant: m } of l) {
       const mm = mots(nom), champ = (c, n) => { c.value = num(m); mis.push(n); };
       if (/salaire|revenu|paie|paye|gagne/.test(norm(nom))) { champ(f.r, 'salaire'); continue; }
-      if (f.s && /cote|epargne/.test(norm(nom))) { champ(f.s, 'de côté'); continue; }
+      if (f.s && /cote|epargne/.test(norm(nom))) { champ(f.s, 'épargne'); continue; }
       const proches = x => { const y = mots(x); return mm.some(q => y.some(z => proche(q, z))); };
       const lignes = [...f.querySelectorAll('.facture')], ligne = lignes.find(x => !remplies.has(x) && proches(x.querySelector('[name=fn]').value));
       if (ligne) { const c = ligne.querySelector('[name=fn]'); c.value = precis(c.value, nom); remplies.add(ligne); champ(ligne.querySelector('[name=fm]'), c.value); continue; }
-      const env = f.s ? enveloppeDe(nom, noms()) : null, connue = FACTURES.find(proches);
+      const env = f.e0 ? enveloppeDe(nom, noms()) : null, connue = FACTURES.find(proches);
       if (env && !connue) { champ(f[`e${noms().indexOf(env)}`], env); continue; }
       const n = connue ? precis(connue, nom) : nommer(nom); $('#lf').insertAdjacentHTML('beforeend', ligneFacture(n, m)); remplies.add($('#lf').lastElementChild); mis.push(n);
       for (const q of f.querySelectorAll('[data-facture]')) if (q.dataset.facture === n) q.remove();
@@ -692,7 +693,7 @@ const lireFactures = d => { const m = d.getAll('fm'), avant = db.budget.factures
 const COMPTE = '<p class="compte-vif" id="vif" role="status"></p>';
 function suivreCompte() { // le calcul bouge pendant qu'on écrit
   const f = boite.querySelector('form'), n = x => lireNombre(x) ?? 0;
-  const calc = () => { const d = new FormData(f), r = n(d.get('r')), t = somme(d.getAll('fm').map(n)), c = d.has('s') ? n(d.get('s')) : db.budget.epargne, reste = r - t - c; $('#vif').innerHTML = `<span>Salaire <b>${eur(r)}</b></span><span>Factures <b>− ${eur(t)}</b></span>${c ? `<span>De côté <b>− ${eur(c)}</b></span>` : ''}<span class="total">Il te reste <b>${eur(reste)}</b></span>`; $('#vif').classList.toggle('moins', reste < 0); };
+  const calc = () => { const d = new FormData(f), r = n(d.get('r')), t = somme(d.getAll('fm').map(n)), c = d.has('s') ? n(d.get('s')) : db.budget.epargne, reste = r - t - c; $('#vif').innerHTML = `<span>Salaire <b>${eur(r)}</b></span><span>Factures <b>− ${eur(t)}</b></span>${c ? `<span>Épargne <b>− ${eur(c)}</b></span>` : ''}<span class="total">Il te reste <b>${eur(reste)}</b></span>`; $('#vif').classList.toggle('moins', reste < 0); };
   f.addEventListener('input', calc); calc();
   f.addEventListener('click', e => { const q = e.target.closest('[data-facture]'); if (q) { $('#lf').insertAdjacentHTML('beforeend', ligneFacture(q.dataset.facture)); if (q.dataset.facture) q.remove(); const l = $('#lf').lastElementChild.querySelectorAll('input'); l[l[0].value ? 1 : 0].focus(); } if (e.target.closest('[data-retire]')) setTimeout(calc); });
 }
@@ -705,9 +706,9 @@ function factures() {
 }
 function reglages() {
   const b = db.budget;
-  ouvrir(`<h2>Mon budget</h2><form>${dictee('budget', 'salaire 2000, loyer 800, courses 400')}<div class="deux"><label>Revenus par mois<input name="r" inputmode="decimal" placeholder="0" required value="${montant(b.revenus)}"></label><label>À mettre de côté<input name="s" inputmode="decimal" placeholder="0" value="${montant(b.epargne)}"></label></div>
+  ouvrir(`<h2>Mon budget</h2><form>${dictee('budget', 'salaire 2000, loyer 800, courses 400, épargne 50')}<label>Revenus par mois<input name="r" inputmode="decimal" placeholder="0" required value="${montant(b.revenus)}"></label>
     <b>Factures fixes, par mois</b>${champFactures()}${COMPTE}
-    <b>Enveloppes par mois</b>${b.enveloppes.map((e, i) => `<label class="ligne" style="justify-content:space-between">${esc(e.nom)}<input name="e${i}" inputmode="decimal" placeholder="0" value="${montant(e.prevu)}" style="width:104px;height:auto"></label>`).join('')}${pied('Enregistrer')}</form>`, d => {
+    <b>Enveloppes par mois</b>${b.enveloppes.map((e, i) => `<label class="ligne" style="justify-content:space-between">${esc(e.nom)}<input name="e${i}" inputmode="decimal" placeholder="0" value="${montant(e.prevu)}" style="width:104px;height:auto"></label>`).join('')}<label class="ligne" style="justify-content:space-between">Épargne<input name="s" inputmode="decimal" placeholder="0" value="${montant(b.epargne)}" style="width:104px;height:auto"></label>${pied('Enregistrer')}</form>`, d => {
     photo(); b.revenus = lireNombre(d.get('r')) ?? 0; b.epargne = lireNombre(d.get('s')) ?? 0; b.factures = lireFactures(d);
     b.enveloppes.forEach((e, i) => { e.prevu = lireNombre(d.get('e' + i)) ?? 0; });
     const ecart = calcul().vivre - somme(b.enveloppes.map(e => e.prevu));
@@ -778,8 +779,14 @@ $('#fichier').onchange = async e => {
 const PRODUITS_EXEMPLE = 'Beurre,Brocoli,Café,Comté,Dentifrice,Lait,Lessive,Papier toilette,Pizzas,Riz basmati,Spaghetti,Thon,Œufs';
 const ancienExemple = () => !db.avant && db.produits.length === 13 && db.produits.every(p => p.magasin === 'Supermarché') && PRODUITS_EXEMPLE.split(',').every(n => db.produits.some(p => p.nom === n));
 const bandeauExemple = () => db.avant || ancienExemple() ? `<div class="vide debut exemple"><h2>Tu regardes un exemple</h2><p>Ces produits et ces montants ne sont pas les tiens. ${db.avant ? 'Ton Stocky est gardé de côté. Ce que tu changes ici ne sera pas gardé.' : 'Reviens à ton Stocky pour mettre les tiens.'}</p><button class="plein" data-act="quitterExemple">Revenir à mon Stocky</button></div>` : '';
+const budgetExemple = () => { const b = db.budget, f = b.factures; return b.revenus === 2000 && f.length === 2 && f[0].nom === 'Loyer' && f[0].montant === 800 && f[1].nom === 'Énergie' && f[1].montant === 200; };
+// Le stock a changé, mais le budget est resté celui de l'exemple : on repart d'un budget vide, sans toucher au reste.
+function viderBudget() {
+  photo(); db.budget = { ...neuf().budget, enveloppes: db.budget.enveloppes.map(e => ({ nom: e.nom, prevu: 0 })), periode: db.budget.periode };
+  garder(); dessiner(); dire('Les montants de l\'exemple sont effacés. Mets les tiens.', { annulable: true }); reglages();
+}
 function quitterExemple() {
-  const garde = db.avant, b = db.budget, f = b.factures, touche = b.revenus !== 2000 || f.length !== 2 || f[0].nom !== 'Loyer' || f[0].montant !== 800 || f[1].nom !== 'Énergie' || f[1].montant !== 200;
+  const garde = db.avant, b = db.budget, touche = !budgetExemple();
   photo(); attente = [];
   // Ancien exemple : on repart de la liste de départ, en gardant le budget s'il a été modifié et les dépenses notées.
   db = garde || valider({ ...db, produits: listeDeDepart(), panier: [], budget: touche ? b : neuf().budget });
@@ -880,7 +887,7 @@ document.addEventListener('click', e => {
       const n = document.querySelector(`[data-id="${p.id}"]`); n.classList.add('bouge'); n.querySelector(`[data-act=${focus}]`).focus({ preventScroll: true });
       const k = db.produits.filter(manque).length; $('#nb').textContent = k || '';
     }
-    else ({ ajout: () => fiche(), aide: () => aide(), ecouter: () => aide(true), completer, import: () => $('#fichier').click(), export: exporter, base: prendreBase, pdf: coursesPdf, partager, ticket: choisirTicket, exemple, quitterExemple, chercherVoix: () => ecouter(b, $('#filtre'), 'Je t\'écoute. Quel produit tu cherches ?', t => {
+    else ({ ajout: () => fiche(), aide: () => aide(), ecouter: () => aide(true), completer, import: () => $('#fichier').click(), export: exporter, base: prendreBase, pdf: coursesPdf, partager, ticket: choisirTicket, exemple, quitterExemple, viderBudget, chercherVoix: () => ecouter(b, $('#filtre'), 'Je t\'écoute. Quel produit tu cherches ?', t => {
         filtre = motCherche(t); lieu = 'Tout'; dessiner(); const n = document.querySelectorAll('#rayons .produit').length;
         dire(n ? `${filtre} : ${n} produit${n > 1 ? 's' : ''} trouvé${n > 1 ? 's' : ''}.` : `Je ne trouve pas « ${filtre} » dans ton stock.`);
       }), dicter: () => ecouter(b, $('#ajout-liste input'), 'Je t\'écoute. Dis ce qu\'il faut acheter.', dicterListe), caisse, depense, paie, reglages, factures, installer, monRepas, gouts, remplirSemaine, autresRepas: () => { tour++; dessiner(); },
@@ -926,6 +933,7 @@ document.addEventListener('submit', e => {
 let oreille = null;
 function ecouter(bouton, champ, invitation, faire, dit = dire) {
   if (oreille) return oreille.stop();
+  if (!Reco) return dit('Ce navigateur ne sait pas écouter. Ouvre Stocky dans Chrome, Edge ou Safari, ou écris.');
   taire(); // pour que le micro n'entende pas Stocky
   const r = oreille = new Reco(); r.lang = 'fr-FR'; r.interimResults = true;
   r.onstart = () => { bouton.classList.add('ecoute'); dit(invitation); };
@@ -934,7 +942,7 @@ function ecouter(bouton, champ, invitation, faire, dit = dire) {
   r.onend = () => { oreille = null; bouton.classList.remove('ecoute'); };
   r.start();
 }
-if (Reco) { const m = $('#micro'); m.hidden = false; m.onclick = () => ecouter(m, $('#phrase'), 'Je t\'écoute.', t => ecouterPhrase(t)); }
+{ const m = $('#micro'); m.hidden = false; m.onclick = () => ecouter(m, $('#phrase'), 'Je t\'écoute.', t => ecouterPhrase(t)); }
 // « du lait, 6 œufs et du pain » : tout part dans la liste de courses, avec les quantités.
 function dicterListe(texte) {
   const l = listeDictee(texte); if (!l.length) return dire('Je n\'ai pas compris. Dis par exemple « du lait, 6 œufs et du pain ».');

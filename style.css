@@ -349,3 +349,5 @@ button:active,summary:active{transform:scale(.97)}
 .outils .dicter{flex:none}.dicter{background:var(--blanc)}
 .vocal{display:flex;gap:8px;align-items:center}.vocal input,.vocal textarea{flex:1;min-width:0}
 .dictee{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px}.dictee.ecoute{background:var(--rouge);color:#fff;animation:bat 1s infinite alternate}
+.dire{flex-wrap:wrap}.dire label{flex:1 0 100%;color:#fff;font-size:.92rem;line-height:1.35}
+.regler{margin:0 0 14px}

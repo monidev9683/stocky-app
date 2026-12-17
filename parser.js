@@ -15,7 +15,7 @@ const VIDES = new Set(('je j ai a as on nous tu il elle y en de d du des le la l
   'me m reste restent reste avons suis c n s se sa son ses tiens pris prise prises prendre utilise utilisee ' +
   'utiliser mange mangee manger bu boire sorti sortie consomme cuisine jete jetee fini finie finis termine ' +
   'terminee vide achete achetee acheter rachete rachetee racheter ramene ajoute ajouter recu depense depenser ' +
-  'faut faudrait manque besoin liste courses mettre mets stock stocks etageres placards ' +
+  'faut faudrait manque besoin liste courses mettre mets stock stocks etageres placards remis remise remises remets remettre range rangee ranger ' +
   'paye payee payer coute euro euros balle balles fois').split(' '));
 const racine = m => m.length > 3 ? m.replace(/[sx]$/, '') : m;
 const UNITES_R = new Set(UNITES.map(racine));
@@ -28,7 +28,7 @@ const INTENTIONS = [
   ['liste', /\b(liste|il (me |m'en |nous )?(faut|faudrait|manque)|besoin)\b/],
   ['vide', /\b(plus (de|d|du|des|aucun|rien)\b|(fini|finie|finis|termine|terminee|vide)\b)/],
   ['reste', /\b(il (me |m'en |nous )?reste|reste|j'ai encore|on a encore|il y a encore)\b/],
-  ['achat', /\b(r?achete\w*|ramene\w*|ajoute\w*|recu|fait les courses)\b/],
+  ['achat', /\b(r?achete\w*|ramene\w*|ajoute\w*|remis\w*|remets?|remettre|range\w*|recu|fait les courses)\b/],
   ['depense', /\b(depense\w*|paye\w*|coute\w*)\b/],
   ['pris', /\b(pris\w*|utilise\w*|mange\w*|bu|sorti\w*|consomme\w*|cuisine|jete\w*)\b/]
 ];
@@ -67,6 +67,11 @@ export function chercher(requete, produits) {
   const q = mots(requete);
   if (!q.length) return { choix: [] };
   const liste = produits.map(p => ({ p, m: mots(p.nom), r: mots(p.rayon || '') }));
+  // « 2 boîtes de tomates » : les tomates en conserve, pas les fraîches.
+  if (/\b(boites?|conserves?)\b/.test(norm(requete))) {
+    const b = liste.filter(x => /boite|conserve/.test(norm(x.p.unite || '')) && q.every(t => x.m.includes(t))), tot = b.filter(x => q.includes(x.m[0]));
+    if ((tot.length ? tot : b).length === 1) return { sur: (tot.length ? tot : b)[0].p };
+  }
   const egal = liste.filter(x => x.m.length === q.length && q.every(t => x.m.includes(t)));
   const debut = liste.filter(x => q.includes(x.m[0]) && q.every(t => x.m.includes(t)));
   const dedans = liste.filter(x => q.every(t => x.m.includes(t)));

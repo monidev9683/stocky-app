@@ -61,7 +61,7 @@ export function moisDernier(aujourdhui) {
 export const EXPLICATION = [
   'Salut, moi c\'est Stocky ! Je réunis ton stock, tes repas et ton budget.',
   'Appuie sur plus quand tu as un produit, et sur moins quand il n\'y en a plus : il part dans tes courses.',
-  'Pour aller plus vite, touche le micro et dis par exemple : j\'ai pris deux thons.',
+  'Pour aller plus vite, touche le micro et dis par exemple : j\'ai pris deux boîtes de tomates.',
   'Avec l\'interface Fun, les enfants participent : ils comptent ce qu\'il y a dans les placards et me le disent au micro, même sans savoir lire.',
   'Je te propose des repas avec ce que tu as, et je t\'aide à suivre ton budget.'
 ];
